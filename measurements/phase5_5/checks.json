@@ -1,0 +1,291 @@
+{
+  "H1": {
+    "rows": 844725,
+    "reference": 844725,
+    "order_positions_different": 0,
+    "missing": [],
+    "extra": [],
+    "fields": {
+      "snr": {
+        "max_abs": 1.7053025658242404e-13,
+        "rms": 3.3281286211287647e-15,
+        "bad": 0,
+        "examples": []
+      },
+      "chi": {
+        "max_abs": 2.1827872842550278e-11,
+        "rms": 2.3672013019516554e-13,
+        "bad": 0,
+        "examples": []
+      },
+      "rw": {
+        "max_abs": 2.7533531010703882e-14,
+        "rms": 1.0193109075033347e-15,
+        "bad": 0,
+        "examples": []
+      }
+    },
+    "veto_changes": 0
+  },
+  "L1": {
+    "rows": 997216,
+    "reference": 997216,
+    "order_positions_different": 0,
+    "missing": [],
+    "extra": [],
+    "fields": {
+      "snr": {
+        "max_abs": 1.3642420526593924e-12,
+        "rms": 1.9760994753904295e-14,
+        "bad": 0,
+        "examples": []
+      },
+      "chi": {
+        "max_abs": 2.7939677238464355e-09,
+        "rms": 2.0693250479432827e-11,
+        "bad": 0,
+        "examples": []
+      },
+      "rw": {
+        "max_abs": 1.389999226830696e-13,
+        "rms": 2.5798671360486292e-15,
+        "bad": 0,
+        "examples": []
+      }
+    },
+    "veto_changes": 0
+  },
+  "slides": {
+    "actual": 401,
+    "ref": 401,
+    "missing": [],
+    "extra": [],
+    "order_diff": 0,
+    "errors": {},
+    "max_abs": {}
+  },
+  "raw": {
+    "rows": 158689,
+    "reference": 158689,
+    "order_positions_different": 0,
+    "missing": [],
+    "extra": [],
+    "fields": {
+      "rank": {
+        "max_abs": 9.094947017729282e-13,
+        "rms": 1.5447077787009883e-14,
+        "bad": 0,
+        "examples": []
+      }
+    }
+  },
+  "raw_zero": {
+    "actual": 415,
+    "ref": 415,
+    "missing": [],
+    "extra": [],
+    "order_diff": 0,
+    "errors": {},
+    "max_abs": {
+      "rank": 5.684341886080802e-14
+    }
+  },
+  "veto": {
+    "rows": 131092,
+    "reference": 131092,
+    "order_positions_different": 0,
+    "missing": [],
+    "extra": [],
+    "fields": {
+      "rank": {
+        "max_abs": 5.417888360170764e-14,
+        "rms": 1.8008761316503618e-15,
+        "bad": 0,
+        "examples": []
+      }
+    }
+  },
+  "veto_zero": {
+    "actual": 350,
+    "ref": 350,
+    "missing": [],
+    "extra": [],
+    "order_diff": 0,
+    "errors": {},
+    "max_abs": {
+      "rank": 1.3322676295501878e-14
+    }
+  },
+  "gpu_vs_pycbc_H1": {
+    "rows": 4058,
+    "reference": 4058,
+    "order_positions_different": 0,
+    "missing": [],
+    "extra": [],
+    "fields": {
+      "snr": {
+        "max_abs": 4.440892098500626e-15,
+        "rms": 1.0444869702751199e-15,
+        "bad": 0,
+        "examples": []
+      },
+      "chi": {
+        "max_abs": 2.6645352591003757e-15,
+        "rms": 4.730733294812499e-16,
+        "bad": 0,
+        "examples": []
+      },
+      "rw": {
+        "max_abs": 3.552713678800501e-15,
+        "rms": 9.80032854363071e-16,
+        "bad": 0,
+        "examples": []
+      }
+    },
+    "veto_changes": 0
+  },
+  "cpu_vs_pycbc_H1": {
+    "rows": 4058,
+    "reference": 4058,
+    "order_positions_different": 0,
+    "missing": [],
+    "extra": [],
+    "fields": {
+      "snr": {
+        "max_abs": 3.552713678800501e-15,
+        "rms": 9.266332826968711e-16,
+        "bad": 0,
+        "examples": []
+      },
+      "chi": {
+        "max_abs": 2.6645352591003757e-15,
+        "rms": 4.620389428393026e-16,
+        "bad": 0,
+        "examples": []
+      },
+      "rw": {
+        "max_abs": 3.552713678800501e-15,
+        "rms": 8.483539110488851e-16,
+        "bad": 0,
+        "examples": []
+      }
+    },
+    "veto_changes": 0
+  },
+  "gpu_vs_pycbc_L1": {
+    "rows": 4287,
+    "reference": 4287,
+    "order_positions_different": 0,
+    "missing": [],
+    "extra": [],
+    "fields": {
+      "snr": {
+        "max_abs": 5.329070518200751e-15,
+        "rms": 1.1951166427057988e-15,
+        "bad": 0,
+        "examples": []
+      },
+      "chi": {
+        "max_abs": 7.105427357601002e-15,
+        "rms": 1.1501105959172073e-15,
+        "bad": 0,
+        "examples": []
+      },
+      "rw": {
+        "max_abs": 5.329070518200751e-15,
+        "rms": 8.932398949457129e-16,
+        "bad": 0,
+        "examples": []
+      }
+    },
+    "veto_changes": 0
+  },
+  "cpu_vs_pycbc_L1": {
+    "rows": 4287,
+    "reference": 4287,
+    "order_positions_different": 0,
+    "missing": [],
+    "extra": [],
+    "fields": {
+      "snr": {
+        "max_abs": 7.105427357601002e-15,
+        "rms": 1.0918021542485892e-15,
+        "bad": 0,
+        "examples": []
+      },
+      "chi": {
+        "max_abs": 7.105427357601002e-15,
+        "rms": 1.1277138726807105e-15,
+        "bad": 0,
+        "examples": []
+      },
+      "rw": {
+        "max_abs": 3.552713678800501e-15,
+        "rms": 7.70290719838046e-16,
+        "bad": 0,
+        "examples": []
+      }
+    },
+    "veto_changes": 0
+  },
+  "gpu_vs_pycbc_raw": {
+    "rows": 1,
+    "reference": 1,
+    "order_positions_different": 0,
+    "missing": [],
+    "extra": [],
+    "fields": {
+      "rank": {
+        "max_abs": 0.0,
+        "rms": 0.0,
+        "bad": 0,
+        "examples": []
+      }
+    }
+  },
+  "cpu_vs_pycbc_raw": {
+    "rows": 1,
+    "reference": 1,
+    "order_positions_different": 0,
+    "missing": [],
+    "extra": [],
+    "fields": {
+      "rank": {
+        "max_abs": 0.0,
+        "rms": 0.0,
+        "bad": 0,
+        "examples": []
+      }
+    }
+  },
+  "gpu_vs_pycbc_veto": {
+    "rows": 1,
+    "reference": 1,
+    "order_positions_different": 0,
+    "missing": [],
+    "extra": [],
+    "fields": {
+      "rank": {
+        "max_abs": 0.0,
+        "rms": 0.0,
+        "bad": 0,
+        "examples": []
+      }
+    }
+  },
+  "cpu_vs_pycbc_veto": {
+    "rows": 1,
+    "reference": 1,
+    "order_positions_different": 0,
+    "missing": [],
+    "extra": [],
+    "fields": {
+      "rank": {
+        "max_abs": 0.0,
+        "rms": 0.0,
+        "bad": 0,
+        "examples": []
+      }
+    }
+  }
+}

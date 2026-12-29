@@ -1,0 +1,14 @@
+{
+  "events": {
+    "GW190412_053044-v4": {
+      "commonName": "GW190412",
+      "version": 4,
+      "catalog.shortName": "GWTC-2.1-confident",
+      "GPS": 1239082262.1,
+      "jsonurl": "https://gwosc.org/eventapi/json/GWTC-2.1-confident/GW190412/v4",
+      "mass_1_source": 27.7,
+      "mass_2_source": 9.0,
+      "redshift": 0.15
+    }
+  }
+}

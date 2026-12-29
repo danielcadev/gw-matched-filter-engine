@@ -1,0 +1,29 @@
+{
+  "events": {
+    "GW190521_074359-v2": {
+      "commonName": "GW190521_074359",
+      "version": 2,
+      "catalog.shortName": "GWTC-2.1-confident",
+      "GPS": 1242459857.4,
+      "jsonurl": "https://gwosc.org/eventapi/json/GWTC-2.1-confident/GW190521_074359/v2",
+      "strain": [
+        {
+          "GPSstart": 1242457810,
+          "detector": "H1",
+          "sampling_rate": 4096,
+          "duration": 4096,
+          "format": "hdf5",
+          "url": "https://gwosc.org/eventapi/json/GWTC-2.1-confident/GW190521_074359/v2/H-H1_GWOSC_4KHZ_R1-1242457810-4096.hdf5"
+        },
+        {
+          "GPSstart": 1242457810,
+          "detector": "L1",
+          "sampling_rate": 4096,
+          "duration": 4096,
+          "format": "hdf5",
+          "url": "https://gwosc.org/eventapi/json/GWTC-2.1-confident/GW190521_074359/v2/L-L1_GWOSC_4KHZ_R1-1242457810-4096.hdf5"
+        }
+      ]
+    }
+  }
+}

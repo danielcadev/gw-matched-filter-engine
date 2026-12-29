@@ -1,0 +1,23 @@
+{
+  "dataset": "O3a_4KHZ_R1",
+  "GPSstart": 1239079000,
+  "GPSend": 1239082999,
+  "strain": [
+    {
+      "GPSstart": 1239076864,
+      "detector": "H1",
+      "format": "hdf5",
+      "duration": 4096,
+      "sampling_rate": 4096,
+      "url": "https://gwosc.org/archive/data/O3a_4KHZ_R1/1238368256/H-H1_GWOSC_O3a_4KHZ_R1-1239076864-4096.hdf5"
+    },
+    {
+      "GPSstart": 1239080960,
+      "detector": "H1",
+      "format": "hdf5",
+      "duration": 4096,
+      "sampling_rate": 4096,
+      "url": "https://gwosc.org/archive/data/O3a_4KHZ_R1/1238368256/H-H1_GWOSC_O3a_4KHZ_R1-1239080960-4096.hdf5"
+    }
+  ]
+}

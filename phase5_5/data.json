@@ -1,0 +1,113 @@
+{
+  "inputs": {
+    "H1": {
+      "early": {
+        "gps": 1239076864,
+        "url": "https://gwosc.org/archive/data/O3a_4KHZ_R1/1238368256/H-H1_GWOSC_O3a_4KHZ_R1-1239076864-4096.hdf5",
+        "channel": "H1:DCS-CALIB_STRAIN_CLEAN_SUB60HZ_C01",
+        "sha256": "607a8ddfc8a8d8f1d58ca51c835fcd4a811b87b6b4b81995e59fb51b467f34fe",
+        "holes": {
+          "nonfinite": [],
+          "DATA": [],
+          "CBC_CAT1": [],
+          "CBC_CAT2": [],
+          "NO_CBC_HW_INJ": [],
+          "NO_BURST_HW_INJ": []
+        }
+      },
+      "late": {
+        "gps": 1239080960,
+        "url": "https://gwosc.org/archive/data/O3a_4KHZ_R1/1238368256/H-H1_GWOSC_O3a_4KHZ_R1-1239080960-4096.hdf5",
+        "channel": "H1:DCS-CALIB_STRAIN_CLEAN_SUB60HZ_C01",
+        "sha256": "4e61fb5494b9f2126ac2ac0ea3846bbda6fe46636678127140706a91a6ef0939",
+        "holes": {
+          "nonfinite": [
+            [
+              1239083006,
+              1239085056
+            ]
+          ],
+          "DATA": [
+            [
+              1239083006,
+              1239085056
+            ]
+          ],
+          "CBC_CAT1": [
+            [
+              1239083006,
+              1239085056
+            ]
+          ],
+          "CBC_CAT2": [
+            [
+              1239083006,
+              1239085056
+            ]
+          ],
+          "NO_CBC_HW_INJ": [],
+          "NO_BURST_HW_INJ": []
+        }
+      },
+      "unused_intervals_in_selection": [],
+      "strain_sha256": "5612b237bf2683af4e8aab8f6dc878abf141c4bf5b38340234a9b05286918525",
+      "samples": 14811136
+    },
+    "L1": {
+      "early": {
+        "gps": 1239076864,
+        "url": "https://gwosc.org/archive/data/O3a_4KHZ_R1/1238368256/L-L1_GWOSC_O3a_4KHZ_R1-1239076864-4096.hdf5",
+        "channel": "L1:DCS-CALIB_STRAIN_CLEAN_SUB60HZ_C01",
+        "sha256": "7cb5488cb18601c69d8f9d5eeed98db036f947780dac229ab7d8a7cb8298ae07",
+        "holes": {
+          "nonfinite": [],
+          "DATA": [],
+          "CBC_CAT1": [],
+          "CBC_CAT2": [],
+          "NO_CBC_HW_INJ": [],
+          "NO_BURST_HW_INJ": []
+        }
+      },
+      "late": {
+        "gps": 1239080960,
+        "url": "https://gwosc.org/archive/data/O3a_4KHZ_R1/1238368256/L-L1_GWOSC_O3a_4KHZ_R1-1239080960-4096.hdf5",
+        "channel": "L1:DCS-CALIB_STRAIN_CLEAN_SUB60HZ_C01",
+        "sha256": "8ba4ab5e95d051ebb04d763785105c1f35735fea2597ced1ae7e2669077bedd9",
+        "holes": {
+          "nonfinite": [],
+          "DATA": [],
+          "CBC_CAT1": [],
+          "CBC_CAT2": [],
+          "NO_CBC_HW_INJ": [],
+          "NO_BURST_HW_INJ": []
+        }
+      },
+      "unused_intervals_in_selection": [],
+      "strain_sha256": "934e0fc50df23019ed20bbcccb9c2fd60fd0f586518c8e1c9b5f5be4b9b61bb1",
+      "samples": 14811136
+    }
+  },
+  "fs": 4096,
+  "read_gps": [
+    1239079383,
+    1239082999
+  ],
+  "central_gps": [
+    1239079391,
+    1239082991
+  ],
+  "frame_gps": [
+    1239082247,
+    1239082279
+  ],
+  "first_in_event_file": -832,
+  "frames": 225,
+  "background_frames": 220,
+  "background_seconds": 3520,
+  "omitted_from_background_gps": [
+    [
+      1239082223,
+      1239082303
+    ]
+  ]
+}

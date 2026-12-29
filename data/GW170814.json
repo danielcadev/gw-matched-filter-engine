@@ -1,0 +1,29 @@
+{
+  "events": {
+    "GW170814-v3": {
+      "commonName": "GW170814",
+      "version": 3,
+      "catalog.shortName": "GWTC-1-confident",
+      "GPS": 1186741861.5,
+      "jsonurl": "https://gwosc.org/eventapi/json/GWTC-1-confident/GW170814/v3",
+      "strain": [
+        {
+          "GPSstart": 1186739814,
+          "detector": "H1",
+          "sampling_rate": 4096,
+          "duration": 4096,
+          "format": "hdf5",
+          "url": "https://gwosc.org/eventapi/json/GWTC-1-confident/GW170814/v3/H-H1_GWOSC_4KHZ_R1-1186739814-4096.hdf5"
+        },
+        {
+          "GPSstart": 1186739814,
+          "detector": "L1",
+          "sampling_rate": 4096,
+          "duration": 4096,
+          "format": "hdf5",
+          "url": "https://gwosc.org/eventapi/json/GWTC-1-confident/GW170814/v3/L-L1_GWOSC_4KHZ_R1-1186739814-4096.hdf5"
+        }
+      ]
+    }
+  }
+}
