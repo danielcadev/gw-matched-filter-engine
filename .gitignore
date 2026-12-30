@@ -52,3 +52,21 @@ tmp/
 /phase5_5/checks.json
 /phase5_5/pycbc.json
 /phase5_5/result.json
+
+# Hybrid runs and O4a inputs. Small published tables are under measurements/.
+/phase6_v2/pairs
+/phase6_v2/runs/
+/phase6_v2/logs/
+/phase6_v2/checks.json
+/phase6_v2/statistics.json
+/phase6_v2/timings.csv
+/phase6_v2/tests/boundaries
+/phase6_v2/tests/*/
+/phase6_v2/tests/*.json
+/o4a_sweep/metadata/
+/o4a_sweep/raw/
+/o4a_sweep/runs/
+/o4a_sweep/pycbc/
+/o4a_sweep/inputs.sha256
+/o4a_sweep/*.json
+/o4a_sweep/*.csv

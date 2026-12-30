@@ -93,6 +93,78 @@ done
 
 The phase 5 timing table uses `device` for GPU filtering and veto, `gpu` for GPU filtering with host postprocessing, and `cpu` for FFTW. Each pass has a separate directory under `runs/`. The summary uses wall time of overlapping workers. Compare the new `phase5/identities.json` with the [published fingerprints](measurements/phase5/identities.json).
 
+## V2 · build and replay
+
+Activate the environment above and run the CPU and GPU builds first. The v2 kernels reuse the phase 5 source. The HIP implementation assumes 32-lane waves. Use the measured target for direct comparisons. The public manifests cover portable source files, settings, plans and tables. Locally compiled binaries and downloaded strain are excluded from Git.
+
+```bash
+set -eo pipefail
+source phase6_v2/env.sh
+sha256sum --check --quiet phase6_v2/{PLAN,code,validation}.sha256
+bash phase6_v2/build_cpu.sh
+bash phase6_v2/build_gpu.sh
+bash phase6_v2/tests/boundaries.sh
+```
+
+For a single v2 recovery run, generate the bank and fetch the four GW190412 files as above. This example has a separate output folder so it does not enter the benchmark.
+
+```bash
+source phase6_v2/env.sh
+mkdir phase6_v2/runs/190412-smoke
+taskset -c 5,6 nice -n 10 python -u phase6_v2/search6.py 190412 v2 phase6_v2/runs/190412-smoke
+head -2 phase6_v2/runs/190412-smoke/veto.csv
+```
+
+The recorded first row uses template 658, ticks 2948267 and 2948263 and tail 0. The full comparison requires the regenerated phase 1–5 results **and** the phase 5.5 CPU, GPU and verification products above. The diagnostic uses the phase 5 and 5.5 reference streams. Run it once on a fresh output tree before the final checks.
+
+```bash
+source phase6_v2/env.sh
+taskset -c 5,6 nice -n 10 python -u phase6_v2/audit6.py final
+taskset -c 5,6 nice -n 10 python -u phase6_v2/bench6.py
+bash phase6_v2/verify6.sh
+```
+
+The 18 fresh processes rotate the three paths across two hours and three rounds. Completed runs are skipped on restart. Inspect `phase6_v2/timings.csv`, `statistics.json` and `checks.json`. Optional profiling uses `phase6_v2/profile6.py` and `phase6_v2/test_pairs.py` under the same affinity, outside the benchmarks. These scripts do not change the measured [configuration](phase6_v2/config.json).
+
+## O4a · fixed 24-hour sweep
+
+This replay requires the builds, bank and environment, but runs independently of the older benchmark outputs. Read the [selection plan](o4a_sweep/PLAN.md) before downloading. The original shared-host guard requires more than 205 GiB free before transfers and passes, with a 200 GiB floor. The actual 50 HDF5 inputs total 6,428,098,677 bytes. The downloader resumes partial transfers, checks the published MD5 values and records SHA-256. The checks below compare the regenerated schedule, source URLs and file digests with the recorded selection. Stop on any mismatch.
+
+```bash
+set -eo pipefail
+source o4a_sweep/env.sh
+sha256sum --check --quiet o4a_sweep/{PLAN,search}.sha256
+python prepare.py --bank-only
+cmp hour/bank.csv measurements/phase2/bank.csv
+bash o4a_sweep/metadata.sh
+python o4a_sweep/selection.py
+for f in hours.json files.json clean.csv; do
+    cmp "o4a_sweep/metadata/$f" "measurements/o4a_sweep/metadata/$f"
+done
+python -u o4a_sweep/download.py
+python o4a_sweep/seal_inputs.py
+cmp o4a_sweep/inputs.sha256 measurements/o4a_sweep/inputs.sha256
+taskset -c 5,6 nice -n 10 python -u o4a_sweep/sweep.py
+for step in review verify_frames verify_hours; do
+    taskset -c 5,6 nice -n 10 python -u "o4a_sweep/$step.py"
+done
+```
+
+The first check uses GWTC-4.0 for selection. The recorded [catalog cross-check](measurements/o4a_sweep/metadata/crosscheck.json) also used the [GWTC-4.1](https://gwosc.org/eventapi/json/GWTC-4.1/) and [cumulative GWTC](https://gwosc.org/eventapi/json/GWTC/) snapshots. To repeat that check, save those two JSON responses in `o4a_sweep/metadata/` as `GWTC-4.1.json` and `GWTC.json` before running `seal_inputs.py`. The cumulative catalog can change.
+
+The hourly results are under `o4a_sweep/runs/`. The [published foreground](measurements/o4a_sweep/foreground.csv) combines each hour's `veto.csv` with its hour ID, one-based position and matching control name. The frame audit calls PyCBC on all templates in both detectors. The full-hour audit runs automatically for every uncatalogued passing candidate, so the recorded `pycbc-hours.json` is empty. The following supplemental check recomputes the three catalog control hours, including their backgrounds.
+
+```bash
+taskset -c 5,6 nice -n 10 python -u - <<'PY'
+from verify_hours import W, one, read, save
+ids = sorted({r["id"] for r in read(W / "review.json") if r["control"]})
+assert ids == [0, 18, 23]
+save(W / "pycbc-controls.json", {i: one(i) for i in ids})
+PY
+```
+
+Keep the strain until verification finishes. The published [results](measurements/o4a_sweep/README.md) separate the timed pass from these checks.
+
 ## Conventions
 
 - [engines.py](engines.py) folds normalization and the PSD into the inputs before filtering. The conjugated product is equivalent to `4 Δf conj(h) x / (σ S)`, with `σ² = 4 Δf Σ |h|²/S`. The inverse complex transform is unscaled. [numeric.py](numeric.py) checks all complex lags, retaining the carrier phase. The inclusive bins are 960 through 14,400, so PyCBC receives an exclusive upper cutoff of 450.03125 Hz.

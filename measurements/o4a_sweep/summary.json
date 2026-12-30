@@ -1,0 +1,46 @@
+{
+  "wall_s": 259.0146721889905,
+  "data_to_far_s": 244.19989155898656,
+  "read_s": 20.41837955700612,
+  "workers_s": 217.46899175499857,
+  "max_detector_scan_s": 167.07070668398956,
+  "post_s": 6.312520246981876,
+  "H1_peaks": 22219545,
+  "L1_peaks": 23346786,
+  "dense_rows": 198724,
+  "rejected": 3331034,
+  "raw_foreground": 13056,
+  "raw_background": 4890869,
+  "veto_foreground": 12376,
+  "veto_background": 4631336,
+  "raw_under_1d": 0,
+  "veto_under_1d": 2,
+  "slides_s": 32210880,
+  "started": "2026-12-30T00:59:44Z",
+  "ended": "2026-12-30T01:04:03Z",
+  "elapsed_s": 259.06705382600194,
+  "filters": 10800000,
+  "live_s": 86400,
+  "real_time": 333.57183695353785,
+  "filter_rate": 41696.47961919223,
+  "min_hour_s": 9.617603495993535,
+  "max_hour_s": 17.464607952002552,
+  "matched": [
+    "GW230927_153832",
+    "GW231020_142947",
+    "GW231226_101520"
+  ],
+  "uncatalogued_under_1d": 0,
+  "n_samples": 165,
+  "min_free_GiB": 229.3987693786621,
+  "min_memory_GiB": 7.844699859619141,
+  "load1": [
+    0.123046875,
+    2.9287109375
+  ],
+  "max_vram_GiB": 6.7823638916015625,
+  "gpu_busy_percent": [
+    0,
+    100
+  ]
+}

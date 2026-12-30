@@ -1,0 +1,21 @@
+# v2 blinded-output and performance plan
+
+The original plan had SHA-256 `2c855c2dfe0946efc3d3efb34c07172c0e041721a07d30829c52188732c0104f`. This copy omits local workspace and release instructions. The measurement rules below are unchanged.
+
+## Workload and decision rule
+
+Use the phase 5 bank of 1,000 distinct filters, both detectors, both original hours and both raw and veto branches. Reuse the exact conditioning, masks, weights, templates, cuts and power bands. For GW150914 use GPS [1126257663,1126261263), rebuild the bank and check each waveform as in phase 5. Filter 225 frames/site and select peaks from the 220 blind centers. For GW190412 use GPS [1239079391,1239082991), read all four O3a files, load the precomputed bank, include all 225 centers in zero lag, exclude the same five frames from background and PSD. No time hints in the filter. This repeats a held-out recovery whose outcome is now known.
+
+Keep input rate 4096 Hz, lag rate 1024 Hz, 32 s FFT, inclusive 30 to 450 Hz, 16 s step, separation at least 103 ticks before [8192,24576) selection, SNR >= 4, reduced chi-square <= 3, original reweighting, same template and lag <= 12 ms, inclusive 256-tick cluster radius, 400 nonzero integer slides without wrapping. Require 1,342,120 slide seconds. Use (inclusive tail+1)*86400/exposure for each FAR, significant at <= 1/day. For GW190412 require #1 after veto and exact same template and detector ticks, both within 0.10 s of the catalog GPS with network SNR >= 8.
+
+## Accuracy and profiling
+
+Use the original FP64 data for refinement. Start the GPU FP32 prefilter at SNR 3.99, retaining a 0.01 safety margin. Do not perform irreversible distance suppression using FP32. Keep neighboring or competing points whenever the guard cannot separate them. Refine candidates with a direct FP64 inverse sum or an FP64 FFT for dense candidate rows. No silent queue truncation. Nonfinite values and unhandled overflow fail the run. Measure prefilter coverage against FP64 on the two complete hours, including loud outliers. If coverage fails, widen only the guard or correct the implementation and repeat the checks. Record any changes. A finite test certifies these inputs only.
+
+Preserve the locked pointwise limits. For FP64 complex samples at refined ticks, SNR, reweighted SNR and rank use 2e-10 + 2e-11 |ref|. For reduced chi-square use 1e-8 + 1e-9 |ref|. Norm relative limit 2e-11. For diagnostic FP32 lag comparisons report 5e-5 + 1e-5 |ref| exceedances separately, including any outside the prior sampling set. No relaxation. Check exact peak identities, ordering, rejection bits, coincidence members and order at each offset, slide counts and exposure, tails and all foreground FARs for every repetition. Verify the GW190412 frame against PyCBC matched_filter_core on all templates. Distinguish full FP32 screening series from sparse FP64 output. Report discrepancies and failed attempts.
+
+Compare fused vs unfused or shared-memory alternatives with repeated timings. Profile native pairing with one and two CPU threads. Select by measured cost subject to exact discrete agreement. Keep two nonblocking streams and pinned double buffering for the production GPU run. Charge all transfers, selection, any fallback and writes. Keep diagnostic runs separate. Lock production sources and binaries before the timed suite. Do not tune against event rank or change scientific rules.
+
+## Timings
+
+Run three rounds per hour. Rotate [v2, phase5 GPU FP64, CPU FP64] left by one position per round. Fresh processes, one worker per detector on logical CPUs 5 and 6, shared Radeon, one numerical thread per worker, at most two CPU threads during native coincidences. Two warm frames. Wall time from launch through exit, including input checks, preparation, device setup, warmup, 450,000 filters, peaks, chi-square, clustering, background, FAR and serialization. Exclude data download, compilation, validation and profiling. Do not add concurrent worker times. Sample host load, available memory, GPU, free space every 2 s, keep >100 GiB free. No overlapping timed searches, no cache flushes. Report medians, min, max, MAD and ratios of medians plus per-round times. Keep slow complete runs. Log and restart interrupted passes in fresh output directories.

@@ -2,7 +2,7 @@
 
 A two-detector gravitational-wave search in C++ and Python, with FFTW on CPU and HIP/rocFFT on AMD GPUs. It takes public LIGO strain from Hanford (H1) and Livingston (L1) through matched filtering, peak selection, a signal-consistency test, coincidence and an empirical false-alarm rate (FAR).
 
-**One hour of simultaneous H1/L1 data, 1,000 templates, 23.78 s end to end.** On a Radeon RX 9060 XT, the FP64 search ran **7.84×** as fast as the two-worker Ryzen 7 5700X reference, or **151× real time**. A separate held-out search recovered [GW190412](#held-out-recovery-of-gw190412) as the highest-ranked coincidence. These results describe one shared machine and a fixed research bank.
+**The v2 search processed 24 hours of public O4a data in 4 min 19 s on one Radeon RX 9060 XT.** All three known controls ranked first after veto in their respective hours. Two met the review threshold. In separate one-hour benchmarks, v2 ran **14.95–15.50×** as fast as the two-worker Ryzen 7 5700X reference. These measurements cover one shared machine and a fixed bank of 1,000 templates.
 
 [Reproduce the runs](REPRODUCE.md) · [Inspect the measurements](measurements/) · [Read the search protocol](PROTOCOL.md)
 
@@ -14,11 +14,44 @@ From the checkout root, run the following with standard Python 3. No strain down
 python3 verify_results.py
 ```
 
-The script recomputes timing medians, speed ratios and transfer sizes from the recorded passes. It compares every foreground FAR for GW190412 across CPU and GPU and rebuilds each rate from the published tail count and slide exposure. [Full verification](REPRODUCE.md) also regenerates the background from strain.
+The script recomputes the headline timings and rates. It checks v2 peak and FAR fingerprints against both FP64 references, rebuilds every O4a post-veto foreground FAR from its tail and exposure, and checks the three PyCBC replay reports. [Full verification](REPRODUCE.md) regenerates the background from strain.
 
-## Where the time went
+## V2 on the same hardware
 
-Each pass filters 225 overlapping frames per detector with 1,000 distinct IMRPhenomD templates. The 16 s centers of consecutive 32 s frames cover 3,600 s of wall-clock data. Both sites run concurrently, giving 450,000 template–frame evaluations. The main benchmark uses the [GW150914 hour](data/hour.json), GPS [1126257663, 1126261263). Five frames around the known event are excluded from peak selection and the noise estimate, leaving 3,520 s of blind time.
+One hour of Hanford and Livingston strain involves 450,000 matched filters. The [hybrid GPU path](phase6_v2/hybrid.hip) reduced the median end-to-end time to **11.53 s** on the GW150914 benchmark and **12.15 s** on the GW190412 replay. Both the CPU and phase 5 GPU references were run again in the same session.
+
+| Hour | CPU FP64 | Phase 5 GPU FP64 | V2 hybrid | V2 vs CPU | V2 vs phase 5 | V2 real time |
+|---|---:|---:|---:|---:|---:|---:|
+| GW150914, event masked | 178.75 s | 19.92 s | **11.53 s** | **15.50×** | 1.73× | 312× |
+| GW190412, event included | 181.58 s | 19.26 s | **12.15 s** | **14.95×** | 1.59× | 296× |
+
+These are ratios of medians from [18 completed runs](measurements/phase6_v2/timings.csv), with a rotating order over three rounds. V2 ranged from 11.32–13.17 s and 11.78–12.85 s respectively. One interrupted CPU run was repeated in full. All complete runs count, including the slower ones. The clock includes local input, preparation, two warm frames per site, search, veto, time slides, clustering and FAR output. [Dispersion and host load](measurements/phase6_v2/statistics.json) matter on this shared machine. The historical 23.53 s figure below comes from a separate, single GW190412 run.
+
+- **GPU.** Each detector has two nonblocking HIP streams, pinned host buffers and a resident bank. An FP32 inverse FFT screens at SNR 3.99 for the final cut of 4. Ambiguous neighbors remain eligible. The GPU recomputes candidates from the original FP64 spectra, combining the inverse sum and eight-band χ² with wave reductions and shared memory (LDS). Rows with more than 64 candidates use a full FP64 transform. Final peak spacing, veto and reweighting use FP64.
+- **CPU.** [C++ and OpenMP](phase6_v2/pairs.cpp) join peaks on template and time, enforce the masks, cluster by score and count inclusive background tails. With two threads this stage fell from 5.23 s to 0.27 s on the first hour and from 4.75 s to 0.23 s on the second. See the [GPU profile](measurements/phase6_v2/profile.json) and [one- versus two-thread comparison](measurements/phase6_v2/pairs.json).
+- **Decisions.** The margin retained 24 samples that would have fallen below an FP32 cut at 4. No eligible maximum was lost among 15,399,058 checked. Peak identities, order, vetoes, pair membership and **5,319/5,319 foreground FARs** agreed with both FP64 references across the three rounds. GW190412 remained first after veto with template 658 and network SNR 18.1447. [Full comparisons](measurements/phase6_v2/checks.json) · [PyCBC event check](measurements/phase6_v2/pycbc-event.json) · [84 injections](measurements/phase6_v2/injections/checks.json).
+- **Numerical limit.** In five loud L1 frames of GW190412, [59,499 intermediate FP32 samples](measurements/phase6_v2/final/190412/summary.json) exceeded the original pointwise tolerance. All rows in those frames already took the dense FP64 path. The refined samples passed the frozen FP64 limits. This is empirical coverage of these inputs. The margin has no universal error guarantee.
+
+## O4a · 24 hours on public strain
+
+The frozen v2 search processed **86,400 s of joint H1/L1 live time in 259.01 s** (333.6× real time, 10.8 million template–frame evaluations). The first launch counted. Download, compilation and independent validation were separate. The 24 fresh processes spanned 259.07 s from first start to last exit. The [preselected schedule](measurements/o4a_sweep/metadata/hours.json) combines 22 consecutive October hours with one hour each in September and December. All three blocks passed the joint quality and injection flags, including the real padding. No gap filling or repeated observing time was used.
+
+| Catalog control | Network SNR | Rank after veto in its hour | FAR per day | Below 1/day |
+|---|---:|---:|---:|---|
+| GW230927_153832 | 19.0327 | 1 | 0.06438 | Yes |
+| GW231020_142947 | 10.0328 | 1 | 4.37755 | No |
+| GW231226_101520 | 33.2297 | 1 | 0.06438 | Yes |
+
+**No uncatalogued coincidence passed the veto and FAR < 1/day.** Among the remaining 12,373 post-veto coincidences the smallest FAR was 1.80252/day. October's top score had 67 background scores at least as large. The two stronger controls reached the resolution floor of their respective hourly backgrounds.
+
+PyCBC 2.12.1 verified all templates in six detector frames. We also recomputed the three complete control hours with FP64 PyCBC filtering and Python coincidence and background code. All **6,364,353 peak identities and 3,595 foreground FARs** agreed. The other 21 hours received internal checks. Catalog information guided window selection before filtering. This event-enriched sample and its per-hour FARs cannot establish population sensitivity or discovery significance.
+
+[Detailed O4a results](measurements/o4a_sweep/README.md) · [Hourly counts and timing](measurements/o4a_sweep/hours.csv) · [All post-veto coincidences](measurements/o4a_sweep/foreground.csv) · [Independent replays](measurements/o4a_sweep/pycbc-controls.json) · [GWOSC input hashes](measurements/o4a_sweep/metadata/downloads.json)
+
+## Original FP64 measurements
+
+
+Each pass filters 225 overlapping frames per detector with 1,000 distinct IMRPhenomD templates. The 16 s centers of consecutive 32 s frames cover 3,600 s of wall-clock data. Both sites run concurrently, giving 450,000 template–frame evaluations. The original performance benchmark uses the [GW150914 hour](data/hour.json), GPS [1126257663, 1126261263). Five frames around the known event are excluded from peak selection and the noise estimate, leaving 3,520 s of blind time.
 
 | FP64 search path | Median time | Range, 3 passes | GPU → host per pass | CPU time / path time |
 |---|---:|---:|---:|---:|
@@ -74,8 +107,8 @@ The analysis uses 4,096 Hz strain, 30–450 Hz inclusive, an SNR threshold of 4 
 
 For each branch, FAR per day is `(1 + number of background scores ≥ candidate score) × 86400 / slide seconds`. Shifting L1 by ±1 through ±200 s without wrapping yields 1,342,120 s of overlap for each hour. The slides reuse real data. The reported floor is a limit of this experiment, and the slide exposure is not independent observing time.
 
-[Pointwise tolerances](PLAN.md) cover complex phase and magnitude, SNR, χ² and rank. FP64 passed the discrete checks. FP32 met continuous tolerances but moved one CPU peak across the SNR cut and changed [42 of 504 vetoed CPU FARs](measurements/phase2/comparison.json) relative to FP64. No final one-per-day classification changed. Use FP64 when exact decision agreement matters.
+[Pointwise tolerances](PLAN.md) cover complex phase and magnitude, SNR, χ² and rank. FP64 passed the discrete checks. In the phase 2 CPU test, FP32 met continuous tolerances but moved one peak across the SNR cut and changed [42 of 504 vetoed CPU FARs](measurements/phase2/comparison.json) relative to FP64. No final one-per-day classification changed. The hybrid path addresses this threshold issue through guarded screening and FP64 refinement.
 
 ## Data and license
 
-The [MIT license](LICENSE) covers this project's code. Dependencies retain their own licenses. The [Gravitational Wave Open Science Center](https://gwosc.org/acknowledgement/), a service of the LIGO Scientific Collaboration, Virgo Collaboration and KAGRA, provides the open data under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The repository contains selected catalog fields, source URLs and derived measurements. Strain downloads stay local. See the [O1/O2 data release](https://doi.org/10.1016/j.softx.2021.100658) and [O3 data release](https://doi.org/10.3847/1538-4365/acdc9f).
+The [MIT license](LICENSE) covers this project's code. Dependencies retain their own licenses. The [Gravitational Wave Open Science Center](https://gwosc.org/acknowledgement/), a service of the LIGO Scientific Collaboration, Virgo Collaboration and KAGRA, provides the open data under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The repository contains selected catalog fields, source URLs and derived measurements. Strain downloads stay local. See the [O1/O2 data release](https://doi.org/10.1016/j.softx.2021.100658), [O3 data release](https://doi.org/10.3847/1538-4365/acdc9f) and [O4a release](https://gwosc.org/O4/O4a/) ([dataset DOI](https://doi.org/10.7935/kt51-6n86)).

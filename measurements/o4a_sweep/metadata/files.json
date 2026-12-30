@@ -1,0 +1,352 @@
+[
+  {
+    "detector": "H1",
+    "gps": 1379860480,
+    "md5": "dbe8fef6289d92d4a475b0b76caa23c6",
+    "file": "H-H1_GWOSC_O4a_4KHZ_R1-1379860480-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1378877440/H-H1_GWOSC_O4a_4KHZ_R1-1379860480-4096.hdf5"
+  },
+  {
+    "detector": "L1",
+    "gps": 1379860480,
+    "md5": "5552c519a84468faa711704a9d462b23",
+    "file": "L-L1_GWOSC_O4a_4KHZ_R1-1379860480-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1378877440/L-L1_GWOSC_O4a_4KHZ_R1-1379860480-4096.hdf5"
+  },
+  {
+    "detector": "H1",
+    "gps": 1379864576,
+    "md5": "b671a60716ff7562b412fdf1b3270c40",
+    "file": "H-H1_GWOSC_O4a_4KHZ_R1-1379864576-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1378877440/H-H1_GWOSC_O4a_4KHZ_R1-1379864576-4096.hdf5"
+  },
+  {
+    "detector": "L1",
+    "gps": 1379864576,
+    "md5": "cf453ea9bbb04dd162210e9ddb09402e",
+    "file": "L-L1_GWOSC_O4a_4KHZ_R1-1379864576-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1378877440/L-L1_GWOSC_O4a_4KHZ_R1-1379864576-4096.hdf5"
+  },
+  {
+    "detector": "H1",
+    "gps": 1381781504,
+    "md5": "a4486b798110c1f38cc4bc69e89c7157",
+    "file": "H-H1_GWOSC_O4a_4KHZ_R1-1381781504-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1380974592/H-H1_GWOSC_O4a_4KHZ_R1-1381781504-4096.hdf5"
+  },
+  {
+    "detector": "L1",
+    "gps": 1381781504,
+    "md5": "fb7523687441c9dbfa749ddce2e5c2e8",
+    "file": "L-L1_GWOSC_O4a_4KHZ_R1-1381781504-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1380974592/L-L1_GWOSC_O4a_4KHZ_R1-1381781504-4096.hdf5"
+  },
+  {
+    "detector": "H1",
+    "gps": 1381785600,
+    "md5": "ee0b8b8e966c13805b805dcee8346ba0",
+    "file": "H-H1_GWOSC_O4a_4KHZ_R1-1381785600-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1380974592/H-H1_GWOSC_O4a_4KHZ_R1-1381785600-4096.hdf5"
+  },
+  {
+    "detector": "L1",
+    "gps": 1381785600,
+    "md5": "4e8281fec2f8707a00e9af60bcae58cf",
+    "file": "L-L1_GWOSC_O4a_4KHZ_R1-1381785600-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1380974592/L-L1_GWOSC_O4a_4KHZ_R1-1381785600-4096.hdf5"
+  },
+  {
+    "detector": "H1",
+    "gps": 1381789696,
+    "md5": "7eebc6f48c6bd0cfaf660167f195e9e7",
+    "file": "H-H1_GWOSC_O4a_4KHZ_R1-1381789696-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1380974592/H-H1_GWOSC_O4a_4KHZ_R1-1381789696-4096.hdf5"
+  },
+  {
+    "detector": "L1",
+    "gps": 1381789696,
+    "md5": "21525479d8d48b9ab65d522d90e68d07",
+    "file": "L-L1_GWOSC_O4a_4KHZ_R1-1381789696-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1380974592/L-L1_GWOSC_O4a_4KHZ_R1-1381789696-4096.hdf5"
+  },
+  {
+    "detector": "H1",
+    "gps": 1381793792,
+    "md5": "d0e98834665a5cbbc1ed1eef8c036157",
+    "file": "H-H1_GWOSC_O4a_4KHZ_R1-1381793792-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1380974592/H-H1_GWOSC_O4a_4KHZ_R1-1381793792-4096.hdf5"
+  },
+  {
+    "detector": "L1",
+    "gps": 1381793792,
+    "md5": "685fb8c17bbfa377814d03cbb8fd0d5f",
+    "file": "L-L1_GWOSC_O4a_4KHZ_R1-1381793792-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1380974592/L-L1_GWOSC_O4a_4KHZ_R1-1381793792-4096.hdf5"
+  },
+  {
+    "detector": "H1",
+    "gps": 1381797888,
+    "md5": "664600e3554397e8390b54f223905901",
+    "file": "H-H1_GWOSC_O4a_4KHZ_R1-1381797888-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1380974592/H-H1_GWOSC_O4a_4KHZ_R1-1381797888-4096.hdf5"
+  },
+  {
+    "detector": "L1",
+    "gps": 1381797888,
+    "md5": "0497b284600c36c8e73ab93d46e33842",
+    "file": "L-L1_GWOSC_O4a_4KHZ_R1-1381797888-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1380974592/L-L1_GWOSC_O4a_4KHZ_R1-1381797888-4096.hdf5"
+  },
+  {
+    "detector": "H1",
+    "gps": 1381801984,
+    "md5": "2c6dab6308418f78a9cf2a7ce43c64f5",
+    "file": "H-H1_GWOSC_O4a_4KHZ_R1-1381801984-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1380974592/H-H1_GWOSC_O4a_4KHZ_R1-1381801984-4096.hdf5"
+  },
+  {
+    "detector": "L1",
+    "gps": 1381801984,
+    "md5": "8f16b4cb8fb33e600763c43bd5108859",
+    "file": "L-L1_GWOSC_O4a_4KHZ_R1-1381801984-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1380974592/L-L1_GWOSC_O4a_4KHZ_R1-1381801984-4096.hdf5"
+  },
+  {
+    "detector": "H1",
+    "gps": 1381806080,
+    "md5": "1f9c1a0183893c16b647387dc79ca18a",
+    "file": "H-H1_GWOSC_O4a_4KHZ_R1-1381806080-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1380974592/H-H1_GWOSC_O4a_4KHZ_R1-1381806080-4096.hdf5"
+  },
+  {
+    "detector": "L1",
+    "gps": 1381806080,
+    "md5": "2d091d1372314e6caa3283d54f07b8ca",
+    "file": "L-L1_GWOSC_O4a_4KHZ_R1-1381806080-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1380974592/L-L1_GWOSC_O4a_4KHZ_R1-1381806080-4096.hdf5"
+  },
+  {
+    "detector": "H1",
+    "gps": 1381810176,
+    "md5": "dfd88b7cc426427e4413bb91e776b19b",
+    "file": "H-H1_GWOSC_O4a_4KHZ_R1-1381810176-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1380974592/H-H1_GWOSC_O4a_4KHZ_R1-1381810176-4096.hdf5"
+  },
+  {
+    "detector": "L1",
+    "gps": 1381810176,
+    "md5": "d448a32c7c0c1f1399ea7b3148a42f50",
+    "file": "L-L1_GWOSC_O4a_4KHZ_R1-1381810176-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1380974592/L-L1_GWOSC_O4a_4KHZ_R1-1381810176-4096.hdf5"
+  },
+  {
+    "detector": "H1",
+    "gps": 1381814272,
+    "md5": "8ad6b272bee6797205d5908038cf3c59",
+    "file": "H-H1_GWOSC_O4a_4KHZ_R1-1381814272-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1380974592/H-H1_GWOSC_O4a_4KHZ_R1-1381814272-4096.hdf5"
+  },
+  {
+    "detector": "L1",
+    "gps": 1381814272,
+    "md5": "b83c547ca62cbdbff4586d216d6a169c",
+    "file": "L-L1_GWOSC_O4a_4KHZ_R1-1381814272-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1380974592/L-L1_GWOSC_O4a_4KHZ_R1-1381814272-4096.hdf5"
+  },
+  {
+    "detector": "H1",
+    "gps": 1381818368,
+    "md5": "22a423e79b94cabe3d4c1aefaddae690",
+    "file": "H-H1_GWOSC_O4a_4KHZ_R1-1381818368-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1380974592/H-H1_GWOSC_O4a_4KHZ_R1-1381818368-4096.hdf5"
+  },
+  {
+    "detector": "L1",
+    "gps": 1381818368,
+    "md5": "55a682a1c2ab2feebf3520c3a747a183",
+    "file": "L-L1_GWOSC_O4a_4KHZ_R1-1381818368-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1380974592/L-L1_GWOSC_O4a_4KHZ_R1-1381818368-4096.hdf5"
+  },
+  {
+    "detector": "H1",
+    "gps": 1381822464,
+    "md5": "759e02b2b29f8fc988a4ddc2f5af6851",
+    "file": "H-H1_GWOSC_O4a_4KHZ_R1-1381822464-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1380974592/H-H1_GWOSC_O4a_4KHZ_R1-1381822464-4096.hdf5"
+  },
+  {
+    "detector": "L1",
+    "gps": 1381822464,
+    "md5": "812a4ae7f0bfcad7925c6665e6a4922d",
+    "file": "L-L1_GWOSC_O4a_4KHZ_R1-1381822464-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1380974592/L-L1_GWOSC_O4a_4KHZ_R1-1381822464-4096.hdf5"
+  },
+  {
+    "detector": "H1",
+    "gps": 1381826560,
+    "md5": "35972d0c7154fc837de6e1135211f53d",
+    "file": "H-H1_GWOSC_O4a_4KHZ_R1-1381826560-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1380974592/H-H1_GWOSC_O4a_4KHZ_R1-1381826560-4096.hdf5"
+  },
+  {
+    "detector": "L1",
+    "gps": 1381826560,
+    "md5": "3aa01f8b7d750f1dbdbf095ae331f2ee",
+    "file": "L-L1_GWOSC_O4a_4KHZ_R1-1381826560-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1380974592/L-L1_GWOSC_O4a_4KHZ_R1-1381826560-4096.hdf5"
+  },
+  {
+    "detector": "H1",
+    "gps": 1381830656,
+    "md5": "cbe707eb04a1cd2940b1cf31dff68938",
+    "file": "H-H1_GWOSC_O4a_4KHZ_R1-1381830656-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1380974592/H-H1_GWOSC_O4a_4KHZ_R1-1381830656-4096.hdf5"
+  },
+  {
+    "detector": "L1",
+    "gps": 1381830656,
+    "md5": "0a8e43a738fafb489a6e8cc2676298a1",
+    "file": "L-L1_GWOSC_O4a_4KHZ_R1-1381830656-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1380974592/L-L1_GWOSC_O4a_4KHZ_R1-1381830656-4096.hdf5"
+  },
+  {
+    "detector": "H1",
+    "gps": 1381834752,
+    "md5": "bfe57c094a8a9badca3c975ffa0705ce",
+    "file": "H-H1_GWOSC_O4a_4KHZ_R1-1381834752-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1380974592/H-H1_GWOSC_O4a_4KHZ_R1-1381834752-4096.hdf5"
+  },
+  {
+    "detector": "L1",
+    "gps": 1381834752,
+    "md5": "ef55bcd518ef99afaa52d16b6f983ba5",
+    "file": "L-L1_GWOSC_O4a_4KHZ_R1-1381834752-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1380974592/L-L1_GWOSC_O4a_4KHZ_R1-1381834752-4096.hdf5"
+  },
+  {
+    "detector": "H1",
+    "gps": 1381838848,
+    "md5": "df6f9f89e82721cb4cb416525cd5820e",
+    "file": "H-H1_GWOSC_O4a_4KHZ_R1-1381838848-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1380974592/H-H1_GWOSC_O4a_4KHZ_R1-1381838848-4096.hdf5"
+  },
+  {
+    "detector": "L1",
+    "gps": 1381838848,
+    "md5": "da24587278e9bd44556603b70e976f16",
+    "file": "L-L1_GWOSC_O4a_4KHZ_R1-1381838848-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1380974592/L-L1_GWOSC_O4a_4KHZ_R1-1381838848-4096.hdf5"
+  },
+  {
+    "detector": "H1",
+    "gps": 1381842944,
+    "md5": "0fb64a04eb8429fb74f35d017f82041a",
+    "file": "H-H1_GWOSC_O4a_4KHZ_R1-1381842944-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1380974592/H-H1_GWOSC_O4a_4KHZ_R1-1381842944-4096.hdf5"
+  },
+  {
+    "detector": "L1",
+    "gps": 1381842944,
+    "md5": "b8d2e4388be66f97f6a8d4d868a3dcf4",
+    "file": "L-L1_GWOSC_O4a_4KHZ_R1-1381842944-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1380974592/L-L1_GWOSC_O4a_4KHZ_R1-1381842944-4096.hdf5"
+  },
+  {
+    "detector": "H1",
+    "gps": 1381847040,
+    "md5": "83b279949a66021ef8f694d201232075",
+    "file": "H-H1_GWOSC_O4a_4KHZ_R1-1381847040-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1380974592/H-H1_GWOSC_O4a_4KHZ_R1-1381847040-4096.hdf5"
+  },
+  {
+    "detector": "L1",
+    "gps": 1381847040,
+    "md5": "b4eee7f4c634c8876db27931fe1478f0",
+    "file": "L-L1_GWOSC_O4a_4KHZ_R1-1381847040-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1380974592/L-L1_GWOSC_O4a_4KHZ_R1-1381847040-4096.hdf5"
+  },
+  {
+    "detector": "H1",
+    "gps": 1381851136,
+    "md5": "73432093eb486ae84603704313f5c474",
+    "file": "H-H1_GWOSC_O4a_4KHZ_R1-1381851136-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1380974592/H-H1_GWOSC_O4a_4KHZ_R1-1381851136-4096.hdf5"
+  },
+  {
+    "detector": "L1",
+    "gps": 1381851136,
+    "md5": "3eeb3a868dbd4e0277d06390a5363344",
+    "file": "L-L1_GWOSC_O4a_4KHZ_R1-1381851136-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1380974592/L-L1_GWOSC_O4a_4KHZ_R1-1381851136-4096.hdf5"
+  },
+  {
+    "detector": "H1",
+    "gps": 1381855232,
+    "md5": "cea065c34bc8afc12a557421b49d80ff",
+    "file": "H-H1_GWOSC_O4a_4KHZ_R1-1381855232-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1380974592/H-H1_GWOSC_O4a_4KHZ_R1-1381855232-4096.hdf5"
+  },
+  {
+    "detector": "L1",
+    "gps": 1381855232,
+    "md5": "b22cc7ee9850fbdfbbc68fef6d5c1191",
+    "file": "L-L1_GWOSC_O4a_4KHZ_R1-1381855232-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1380974592/L-L1_GWOSC_O4a_4KHZ_R1-1381855232-4096.hdf5"
+  },
+  {
+    "detector": "H1",
+    "gps": 1381859328,
+    "md5": "0c19804c0c97e079d8d4486cfa2e56a9",
+    "file": "H-H1_GWOSC_O4a_4KHZ_R1-1381859328-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1380974592/H-H1_GWOSC_O4a_4KHZ_R1-1381859328-4096.hdf5"
+  },
+  {
+    "detector": "L1",
+    "gps": 1381859328,
+    "md5": "f2bfece055d7e75315417be298b594cc",
+    "file": "L-L1_GWOSC_O4a_4KHZ_R1-1381859328-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1380974592/L-L1_GWOSC_O4a_4KHZ_R1-1381859328-4096.hdf5"
+  },
+  {
+    "detector": "H1",
+    "gps": 1381863424,
+    "md5": "cc60669f837001daae000cc665e064da",
+    "file": "H-H1_GWOSC_O4a_4KHZ_R1-1381863424-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1380974592/H-H1_GWOSC_O4a_4KHZ_R1-1381863424-4096.hdf5"
+  },
+  {
+    "detector": "L1",
+    "gps": 1381863424,
+    "md5": "cf79ca6d411969e502904a98202f6905",
+    "file": "L-L1_GWOSC_O4a_4KHZ_R1-1381863424-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1380974592/L-L1_GWOSC_O4a_4KHZ_R1-1381863424-4096.hdf5"
+  },
+  {
+    "detector": "H1",
+    "gps": 1387618304,
+    "md5": "b345f2612c5815b398dff4f971b84309",
+    "file": "H-H1_GWOSC_O4a_4KHZ_R1-1387618304-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1387266048/H-H1_GWOSC_O4a_4KHZ_R1-1387618304-4096.hdf5"
+  },
+  {
+    "detector": "L1",
+    "gps": 1387618304,
+    "md5": "e5c41448dea65229e4e7ebf491dc2fc1",
+    "file": "L-L1_GWOSC_O4a_4KHZ_R1-1387618304-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1387266048/L-L1_GWOSC_O4a_4KHZ_R1-1387618304-4096.hdf5"
+  },
+  {
+    "detector": "H1",
+    "gps": 1387622400,
+    "md5": "8b157701df1a19da3438b37959507a9a",
+    "file": "H-H1_GWOSC_O4a_4KHZ_R1-1387622400-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1387266048/H-H1_GWOSC_O4a_4KHZ_R1-1387622400-4096.hdf5"
+  },
+  {
+    "detector": "L1",
+    "gps": 1387622400,
+    "md5": "ac93a2afca85ed05e72fa6484d8996c5",
+    "file": "L-L1_GWOSC_O4a_4KHZ_R1-1387622400-4096.hdf5",
+    "url": "https://gwosc.org/archive/data/O4a_4KHZ_R1/1387266048/L-L1_GWOSC_O4a_4KHZ_R1-1387622400-4096.hdf5"
+  }
+]
