@@ -1,10 +1,12 @@
 # GW matched-filter engine
 
+[![Zenodo DOI for all versions](https://zenodo.org/badge/DOI/10.5281/zenodo.25794930.svg)](https://doi.org/10.5281/zenodo.25794930)
+
 A two-detector gravitational-wave search in C++ and Python, with FFTW on CPU and HIP/rocFFT on AMD GPUs. It takes public LIGO strain from Hanford (H1) and Livingston (L1) through matched filtering, peak selection, a signal-consistency test, coincidence and an empirical false-alarm rate (FAR).
 
 **The v2 search processed 24 hours of public O4a data in 4 min 19 s on one Radeon RX 9060 XT.** All three known controls ranked first after veto in their respective hours. Two met the review threshold. In separate one-hour benchmarks, v2 ran **14.95–15.50×** as fast as the two-worker Ryzen 7 5700X reference. These measurements cover one shared machine and a fixed bank of 1,000 templates.
 
-[Reproduce the runs](REPRODUCE.md) · [Inspect the measurements](measurements/) · [Read the search protocol](PROTOCOL.md)
+[Reproduce the runs](REPRODUCE.md) · [Inspect the measurements](measurements/) · [Read the search protocol](PROTOCOL.md) · [Cite v2](#cite-v2)
 
 ## Check the numbers first
 
@@ -108,6 +110,10 @@ The analysis uses 4,096 Hz strain, 30–450 Hz inclusive, an SNR threshold of 4 
 For each branch, FAR per day is `(1 + number of background scores ≥ candidate score) × 86400 / slide seconds`. Shifting L1 by ±1 through ±200 s without wrapping yields 1,342,120 s of overlap for each hour. The slides reuse real data. The reported floor is a limit of this experiment, and the slide exposure is not independent observing time.
 
 [Pointwise tolerances](PLAN.md) cover complex phase and magnitude, SNR, χ² and rank. FP64 passed the discrete checks. In the phase 2 CPU test, FP32 met continuous tolerances but moved one peak across the SNR cut and changed [42 of 504 vetoed CPU FARs](measurements/phase2/comparison.json) relative to FP64. No final one-per-day classification changed. The hybrid path addresses this threshold issue through guarded screening and FP64 refinement.
+
+## Cite v2
+
+Castrillón Pertuz, Daniel Javier (2026). *GW matched-filter engine — A hybrid AMD GPU and CPU search for gravitational waves in LIGO data* (v2) [Software]. Zenodo. [https://doi.org/10.5281/zenodo.25794931](https://doi.org/10.5281/zenodo.25794931)
 
 ## Data and license
 
