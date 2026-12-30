@@ -2,7 +2,87 @@
 
 [![Zenodo DOI for all versions](https://zenodo.org/badge/DOI/10.5281/zenodo.25794930.svg)](https://doi.org/10.5281/zenodo.25794930)
 
-A two-detector gravitational-wave search in C++ and Python, with FFTW on CPU and HIP/rocFFT on AMD GPUs. It takes public LIGO strain from Hanford (H1) and Livingston (L1) through matched filtering, peak selection, a signal-consistency test, coincidence and an empirical false-alarm rate (FAR).
+`gw-mf-engine` searches for short gravitational-wave signals in public LIGO strain from Hanford (H1) and Livingston (L1). Its Python API and command line run the same two-detector search. Each candidate includes detector and network signal-to-noise ratios (SNRs), a reduced χ² consistency test, coincidence times and an empirical false-alarm rate (FAR).
+
+**One hour of H1/L1 data, 1,000 templates, 9.71 s end to end.** On the GW190412 replay, the hybrid AMD GPU search recovered the known event first after veto. Across both benchmark hours and three repetitions, it reproduced **5,319/5,319 foreground FARs** from v2.
+
+[Quickstart](#quickstart) · [Python API and file formats](docs/quickstart.md) · [Package benchmarks](#package-benchmarks) · [Validation](docs/performance.md#numerical-contract) · [Contributing](CONTRIBUTING.md)
+
+The installable source on `main` is **`2.1.0.dev0`**. The [archived v2 study](#archived-v2-study) and its [version DOI](#cite-v2) describe the earlier benchmark implementation. Use the Git commit ID to identify the package code in a new analysis.
+
+## Quickstart
+
+On Linux, install Python 3.11 or newer, a C++17 compiler and the FFTW development files for both double and single precision (`fftw3` and `fftw3f`). OpenMP is optional. This CPU build includes LALSuite for mass tables and pytest for the offline checks.
+
+```bash
+git clone https://github.com/danielcadev/gw-matched-filter-engine.git
+cd gw-matched-filter-engine
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install '.[waveforms,test]' -Ccmake.define.GW_HIP=OFF
+gw-mf-engine search --help
+python -m pytest -q -m 'not gpu and not regression'
+```
+
+### Replay GW190412 on CPU
+
+The download helper uses `curl` and checks the SHA-256 of four public GWOSC files. The 80 s exclusion keeps the event in the foreground while leaving it out of the noise estimate and time-slide background.
+
+```bash
+python fetch.py GW190412
+gw-mf-engine search \
+  --h1 phase5_5/H1-early.h5 phase5_5/H1-late.h5 \
+  --l1 phase5_5/L1-early.h5 phase5_5/L1-late.h5 \
+  --bank measurements/phase2/bank.csv \
+  --start 1239079391 --duration 3600 \
+  --exclude-background 1239082223 1239082303 \
+  --backend cpu --precision fp64 --out gw190412-run
+head -n 2 gw190412-run/candidates.csv
+```
+
+With the [reference library versions](environment.lock), the first post-veto row has **template 658**, network SNR **18.1447** and FAR **0.06438/day**. That rate is the resolution floor for this background. `raw.csv` contains the independently ranked pre-veto results, `slides.csv` gives the exposure and counts for each shift, and `summary.json` records input hashes, live intervals and timings. Use a new output directory for each run.
+
+### Use your own data
+
+Supply one or more non-overlapping GWOSC HDF5 files per detector. The search uses complete, jointly valid 32 s frames and scores their central 16 s. Gaps remain excluded. Banks can be complex spectra in NPY or HDF5, or mass and aligned-spin tables in CSV or HDF5. See the [frequency grid and input requirements](docs/quickstart.md#supply-a-bank).
+
+```python
+from gw_mf_engine import search
+
+result = search("H1.h5", "L1.h5", "templates.npy", backend="auto", precision="fp64")
+print(result.candidates[:1])
+result.write("my-search", details=True)
+```
+
+### Enable AMD GPU filtering
+
+With `hipcc`, rocFFT and the HIP runtime available, use the following installation command in the virtual environment. Replace `gfx1200` with your target architecture. The measured card was a Radeon RX 9060 XT.
+
+```bash
+python -m pip install '.[waveforms,test]' -Ccmake.define.GW_HIP=ON -Ccmake.define.GW_ARCH=gfx1200
+GW_MF_REQUIRE_GPU=1 python -m pytest -q -m 'gpu and not regression'
+```
+
+For the hybrid GPU search, change the replay options to `--backend hip --precision hybrid --out gw190412-hip`. The `auto` backend selects HIP when available and otherwise uses CPU. FP64 is the default precision. Hybrid mode screens in FP32 and refines in FP64. Validate the screening margin against FP64 for each new data set and bank.
+
+## Package benchmarks
+
+Each case filters 225 frames per site against 1,000 templates. The table gives median process wall times over three fresh runs per implementation on a shared Ryzen 7 5700X and Radeon RX 9060 XT. **Speedups use the v2 replay from the same session.** The clock includes startup, local file reads, bank preparation, filtering, veto, coincidence, clustering, 400 time slides, FAR calculation and output. Downloads and builds are separate.
+
+| Input hour | Archived v2 | v2 replay | Package, HIP hybrid | Speedup | Time saved |
+|---|---:|---:|---:|---:|---:|
+| GW150914, event masked | 11.53 s | 12.14 s | **10.18 s** | **1.19×** | 16.2% |
+| GW190412, event included | 12.15 s | 12.34 s | **9.71 s** | **1.27×** | 21.3% |
+
+Two changes account for the main gains. The [HIP kernel](src/gw_mf_engine/kernels/filter.hip) schedules the eight FP64 power bands independently and combines their sums in the original order. The [HDF5 reader](src/gw_mf_engine/strain.py) decompresses the chunks covering the requested interval and its context while hashing the complete input files. The GW150914 benchmark regenerates the bank from CSV. The GW190412 benchmark loads a precomputed NPY bank. The quickstart generates the same templates from CSV.
+
+**Validation.** All 28 tests passed on the reference host, including both hours on CPU and HIP at both precisions. Across the two hours, the package reproduced all 3,692,766 single-detector peak identities and veto decisions. All 1,773 foreground FARs per round matched v2 exactly across the raw and post-veto branches. These checks cover the stated inputs and tolerances.
+
+[Stage breakdown and methodology](docs/performance.md) · [All timings](docs/timings.csv) · [GPU traces by detector](docs/kernels.csv) · [Run the regressions](docs/quickstart.md#test-the-installation)
+
+## Archived v2 study
+
+The [v2 source and measurements](https://github.com/danielcadev/gw-matched-filter-engine/tree/8c4bf00) remain available at their original commit. The results below refer to the archived experiments.
 
 **The v2 search processed 24 hours of public O4a data in 4 min 19 s on one Radeon RX 9060 XT.** All three known controls ranked first after veto in their respective hours. Two met the review threshold. In separate one-hour benchmarks, v2 ran **14.95–15.50×** as fast as the two-worker Ryzen 7 5700X reference. These measurements cover one shared machine and a fixed bank of 1,000 templates.
 

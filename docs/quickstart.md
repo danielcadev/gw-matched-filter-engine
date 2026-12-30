@@ -1,0 +1,170 @@
+# Getting started with gw-mf-engine
+
+Search H1 and L1 open strain for coincident, short gravitational-wave
+signals. The command and Python API run the same offline analysis. Start
+with CPU FP64 when checking a new bank. The experimental false-alarm rate
+(FAR) describes this specific search, its selected background and its cuts.
+
+## Install from source
+
+Use a checkout containing `pyproject.toml` or unpack the source distribution.
+Run commands from its root. You need Python 3.11 or newer, a C++17 compiler
+and FFTW development files for **both** double and single precision
+(`fftw3.h`, `libfftw3` and `libfftw3f`). Linux is the tested platform.
+OpenMP is optional. The build uses CMake, scikit-build-core and pybind11.
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install '.[waveforms,test]' -Ccmake.define.GW_HIP=OFF
+gw-mf-engine search --help
+```
+
+Use `python -m pip install .` for precomputed spectra. The `waveforms` extra
+provides LALSuite for mass tables. The `test` extra provides pytest.
+The default build includes HIP when it finds hipcc, rocFFT and the HIP runtime.
+For a required GPU build, expose the ROCm toolchain, set `ROCM_PATH` if
+necessary and use the target for your GPU. This example selects the tested
+Radeon RX 9060 XT target. Make sure the runtime loader can find the ROCm
+libraries and the process has GPU access.
+
+```bash
+python -m pip install '.[waveforms,test]' -Ccmake.define.GW_HIP=ON -Ccmake.define.GW_ARCH=gfx1200
+GW_MF_REQUIRE_GPU=1 python -m pytest -q -m 'gpu and not regression'
+```
+
+## Search your data
+
+```bash
+gw-mf-engine search --h1 H1.h5 --l1 L1.h5 --bank templates.npy \
+  --backend cpu --precision fp64 --out run-01
+```
+
+Each site can take several files, for example `--h1 a.h5 b.h5`. The program
+sorts them by GPS and rejects overlaps within a site. It checks detector,
+duration, sample spacing and the common time span. Rates may differ between
+sites. Files for a given detector must share a rate. The tested native
+rates are 4096 and 16384 Hz. No resampling or gap filling takes place.
+
+- Give `--start` in integer GPS seconds and `--duration` in multiples of 16 s.
+  These refer to the scored centers. Supply 8 s of context at both ends.
+  Defaults use the first complete common center and as many full centers
+  as fit. A pair of 32 s files provides one center.
+- A valid frame needs 32 s of finite data at both sites and the GWOSC
+  `DATA` bit. The reader enforces `CBC_CAT1`, `CBC_CAT2`, `NO_CBC_HW_INJ`
+  and `NO_BURST_HW_INJ` where present. Inspect `unavailable_flags` and
+  `invalid_gps` in the summary before interpreting results.
+- `--exclude A B` removes centers intersecting the half-open interval
+  `[A, B)` from all statistics. `--exclude-background A B` removes them only
+  from noise estimation and time slides. Both options are repeatable.
+  At least one complete joint background center is required.
+- `auto` tries HIP first, then CPU if HIP is unavailable. Explicit `hip`
+  requires a working GPU. Errors during a search propagate to the caller.
+  `fp64` is the default. `hybrid` screens at SNR 3.99 in FP32. CPU refines
+  admitted rows and HIP refines guarded samples, with a dense FP64 fallback.
+  On CPU, rows with many peaks can make hybrid slower than FP64. The
+  safety margin is empirical. Recheck new inputs against FP64.
+
+## Supply a bank
+
+Row numbers are zero-based template IDs. Rows can contain different waveforms
+and the bank can have any positive number of rows that fits available memory.
+Filtering uses tiles of at most 1,024 templates. Strain, input templates and
+returned records must fit in host memory.
+
+| Input | Required content |
+| --- | --- |
+| NumPy array, `.npy` or HDF5 `templates` dataset | Two-dimensional complex spectra, one template per row. Use 1/32 Hz spacing with 13,441 bins from 30 to 450 Hz inclusive, or a DC-first spectrum covering at least 450 Hz. |
+| CSV with a header or HDF5 columns | `mass1,mass2` or `m1,m2` in solar masses. Optional aligned dimensionless `spin1z,spin2z` or common `spin`. Default spins are zero. |
+
+Supply the positive-frequency waveform before conjugation, PSD weighting
+or normalization, with coalescence at lag zero. The engine uses only
+30–450 Hz. A stored HDF5 `delta_f` attribute on `templates` must agree with
+the grid. For mass tables the generator uses IMRPhenomD at 100 Mpc with
+zero phase and inclination. An optional CSV `sha256_c128` field enforces a
+waveform checksum. Use [the v2 environment versions](https://github.com/danielcadev/gw-matched-filter-engine/blob/8c4bf00/environment.lock)
+for exact replay. Convert other waveform models or bank formats into the
+spectral matrix first. Each row needs eight nonempty power bands and a
+waveform short enough for the 32 s frame and its boundary guards.
+
+## Use Python
+
+```python
+from gw_mf_engine import load_bank, search
+
+bank = load_bank("templates.npy")
+result = search("H1.h5", "L1.h5", bank, backend="cpu", precision="fp64")
+print(result.metadata["live_seconds"])
+print(result.candidates[:1])
+result.write("run-02", details=True)
+```
+
+Both interfaces require a new output directory. They write the following files.
+
+| File | Meaning |
+| --- | --- |
+| `candidates.csv` | Zero-lag coincidences after the reduced χ² veto, clustered and sorted by reweighted network rank. |
+| `raw.csv` | Independently clustered zero-lag coincidences ranked by unweighted network SNR. |
+| `slides.csv` | Shift in seconds, overlap exposure and both cluster counts for every shift including zero. |
+| `summary.json` | Selected backend, masks, input checksums, PSD and normalized bank hashes, counts and timings. |
+
+`--details` or `details=True` also writes `H1.npy`, `L1.npy`, `raw.npy` and
+`veto.npy`. Load them with `numpy.load` and `allow_pickle=False`. The same
+structured arrays are in `result.peaks` and `result.pairs`. Peak fields
+`k,t,snr,chi,rw` hold the template row, tick, SNR, reduced χ² and reweighted
+SNR. Pair fields `shift,k,h,l,rank,h_index,l_index` give the integer slide in
+seconds, template, original detector ticks, score and indices into both peak
+arrays. GPS is `tick_epoch_gps + tick / 1024`. Lag is H1 minus L1.
+
+## Replay GW190412
+
+The bundled download helper needs `curl` and verifies the four GWOSC files
+against their published project checksums. This search uses the complete
+hour, the frozen 1,000 rows and the v2 background exclusion.
+
+```bash
+python fetch.py GW190412
+gw-mf-engine search \
+  --h1 phase5_5/H1-early.h5 phase5_5/H1-late.h5 \
+  --l1 phase5_5/L1-early.h5 phase5_5/L1-late.h5 \
+  --bank measurements/phase2/bank.csv --start 1239079391 --duration 3600 \
+  --exclude-background 1239082223 1239082303 \
+  --backend hip --precision hybrid --details --out gw190412-run
+```
+
+For CPU use `--backend cpu --precision fp64`. The leading vetoed coincidence
+has template 658, network SNR 18.1447 and FAR 0.06437576 per day. The raw
+and reweighted scores differ. Changing the span changes both PSD and FAR.
+
+The search finds peaks with SNR ≥ 4 separated by at least 103 ticks, then
+keeps the central 16 s. It accepts reduced χ² ≤ 3 in both detectors and
+matches the same template within 12 ticks. Clustering uses an inclusive
+256-tick H1 radius. The 400 nonzero slides cover ±1 through ±200 s without
+wrapping. For each foreground rank, `tail` counts background clusters with
+equal or higher rank in the same branch. FAR per day is
+`(tail + 1) × 86400 / slide_seconds`. A short run can have a very high
+minimum reportable FAR. Reused detector data make slides correlated. Do
+not interpret this statistic as an astrophysical probability.
+
+## Test the installation
+
+```bash
+python -m pytest -q -m 'not gpu and not regression'
+GW_MF_DATA=. python -m pytest -q -m 'regression and not gpu' -k 190412
+```
+
+For the full suite add `hour/H1.h5` and `hour/L1.h5` from `data/hour.json`.
+The existing `python fetch.py controls` also fetches four other historical
+controls. An existing `hour/bank.npy` is used if present. Otherwise the
+tests generate the bank from the supplied CSV. With all six strain files,
+a working HIP build and both extras installed, run
+
+```bash
+GW_MF_DATA=. GW_MF_REQUIRE_GPU=1 python -m pytest -q
+```
+
+If the original v2 binary outputs are available, also set `GW_MF_V2_RESULTS`
+to the directory containing `150914-1-v2` and `190412-1-v2`. This adds
+pointwise numerical checks to the public fingerprints. All tests run
+offline. See [profiling and validation](performance.md) for the measured
+scope and [contribution guidelines](../CONTRIBUTING.md) for development.

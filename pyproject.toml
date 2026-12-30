@@ -1,0 +1,47 @@
+[build-system]
+requires = ["scikit-build-core>=0.11", "pybind11>=2.13"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "gw-mf-engine"
+version = "2.1.0.dev0"
+description = "Two-detector matched filtering for GWOSC strain with FFTW and optional AMD HIP"
+readme = "docs/quickstart.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{name = "Daniel Javier Castrillón Pertuz"}]
+dependencies = ["numpy>=1.24", "scipy>=1.10", "h5py>=3.8"]
+
+[project.optional-dependencies]
+waveforms = ["lalsuite>=7.15"]
+test = ["pytest>=7"]
+
+[project.scripts]
+gw-mf-engine = "gw_mf_engine.cli:main"
+
+[project.urls]
+Repository = "https://github.com/danielcadev/gw-matched-filter-engine"
+Issues = "https://github.com/danielcadev/gw-matched-filter-engine/issues"
+
+[tool.scikit-build]
+cmake.version = ">=3.18"
+wheel.packages = ["src/gw_mf_engine"]
+wheel.exclude = ["gw_mf_engine/kernels/**"]
+sdist.include = ["src/gw_mf_engine/**", "tests/**", "docs/**", "paper/**", "CMakeLists.txt",
+                 "CONTRIBUTING.md", "CODE_OF_CONDUCT.md", "measurements/phase2/bank.csv",
+                 "measurements/phase6_v2/checks.json", "fetch.py", "phase5_5/data.json"]
+sdist.exclude = ["/*.py", "/*.sh", "/*.cpp", "/phase*/", "/o4a_sweep/", "/measurements/",
+                 "/PLAN*", "/PROTOCOL*", "/REPRODUCE.md", "/README.md", "/environment.lock", "/*.txt", "/*.sha256"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "gpu: requires the HIP extension and an accessible AMD GPU",
+    "regression: runs a full hour with external GWOSC data",
+]
+addopts = "--strict-markers"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"

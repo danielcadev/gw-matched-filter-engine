@@ -1,0 +1,160 @@
+# Profiling and validation on the two v2 hours
+
+The table compares the **median of three fresh processes per case**, in
+seconds. The current-session control is an independent checkout of
+[8c4bf00](https://github.com/danielcadev/gw-matched-filter-engine/tree/8c4bf00).
+The two original measurements provide historical context. Speedups use the
+current-session control. [All runs and stage times](timings.csv) include
+sampled system load and total device memory in use.
+
+| Input hour | Archived v2 | v2 replay, min / median / max | Package, min / median / max | Replay / package | Wall time saved |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| GW150914 | 11.531 | 12.027 / 12.140 / 12.542 | 10.109 / 10.176 / 10.220 | 1.193× | 16.2% |
+| GW190412 | 12.148 | 12.055 / 12.340 / 12.538 | 9.637 / 9.707 / 9.772 | 1.271× | 21.3% |
+
+## Where the wall time went
+
+Each column below is the **single run with the median wall time**. The two
+detectors run concurrently. Worker times use the longer worker (L1 in all
+six columns). Adding both detector times would double count overlap.
+Small differences in sums reflect rounding.
+
+| Stage, seconds | O1 archived | O1 replay | O1 package | O3a archived | O3a replay | O3a package |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Read, file checks and masks | 0.958 | 1.065 | 0.839 | 1.731 | 1.786 | 0.958 |
+| Bank creation or memory map | 1.071 | 1.024 | 1.030 | <0.001 | <0.001 | <0.001 |
+| Conditioning and PSD | 1.271 | 1.599 | 1.346 | 1.272 | 1.325 | 1.420 |
+| Weights, bands and hashes | 0.302 | 0.510 | 0.383 | 0.378 | 0.319 | 0.282 |
+| Plans, device setup and upload | 0.182 | 0.177 | 0.143 | 0.169 | 0.152 | 0.141 |
+| Warm-up and teardown | 0.043 | 0.068 | 0.061 | 0.036 | 0.030 | 0.042 |
+| Frame loop through veto | 6.768 | 6.722 | 5.389 | 7.660 | 7.801 | 5.878 |
+| Coincidence, clustering and FAR | 0.267 | 0.272 | 0.254 | 0.225 | 0.231 | 0.234 |
+| Remaining process and worker time | 0.669 | 0.703 | 0.731 | 0.678 | 0.695 | 0.752 |
+| **Process wall** | **11.531** | **12.140** | **10.176** | **12.148** | **12.340** | **9.707** |
+
+The residual covers startup, imports, backend selection, worker coordination,
+output outside measured stages and process exit. v2 writes peaks inside
+its frame loop and reads them back for coincidence. The package passes
+arrays in memory and writes detailed results at the end. The O1 v2 reader
+also checks an older 512 s extract. Both paths hash the full HDF5 files.
+The package computes its weighted strain at the end of conditioning. v2
+charges this operation to the weights stage. Compare preparation as a whole
+when interpreting small changes.
+
+## Two measured changes
+
+1. **Schedule the eight FP64 power bands independently.** The original
+   workgroup assigned one wave to each band and waited for the longest one.
+   The new kernel writes partial sums from independent 32-lane waves.
+   A second kernel combines the sums in the original order. A preliminary
+   experiment changed only the sparse refinement in a disposable v2 build.
+   Median end-to-end times fell from 12.673 to 11.113 s on O1 and from
+   13.176 to 11.694 s on O3a. The 12 trial processes reproduced all ten
+   output files per run byte for byte. These `trial-v2` and `trial-split`
+   runs used an environment without precompiled Python bytecode. Compare
+   within that experiment only. The package also uses this band reduction
+   for the dense veto.
+2. **Read the requested strain interval directly.** HDF5 decompresses the
+   chunks covering the interval and its context. The selected samples span
+   3,616 s per site out of 4,096 s on O1 or 8,192 s on O3a. In the same
+   package, materializing the whole data set before slicing (`whole`)
+   took 10.471 and 10.481 s. Direct reads saved 0.295 and 0.773 s at the
+   median. This gain depends on file layout and requested duration.
+
+These comparisons have different controls. Their savings cannot be added
+to predict a future run. The package keeps the two pinned HIP buffers and
+two streams per detector, the screening guard, and the native slide search.
+
+## Device traces
+
+Separate, single-detector rocprofv3 runs collected kernel, memory-copy
+and HIP runtime traces. [Per-detector measurements](kernels.csv) include
+the two warm-up transforms. Values here sum the H1 and L1 **kernel
+durations** across isolated replays. Dispatches may overlap and profiling
+affects scheduling. These times cannot be added to process wall times.
+
+| Accumulated kernel seconds | O1 v2 | O1 package | O3a v2 | O3a package |
+| --- | ---: | ---: | ---: | ---: |
+| Sparse FP64 refinement | 6.002 | 3.582 | 6.582 | 4.056 |
+| Dense χ² | 0 | 0 | 1.739 | 1.023 |
+| FP32 products | 2.502 | 1.490 | 1.991 | 1.331 |
+| FP32 rocFFT | 2.113 | 2.123 | 2.369 | 2.165 |
+| FP64 rocFFT | 0 | 0 | 0.435 | 0.462 |
+| Screening | 0.657 | 0.510 | 0.669 | 0.504 |
+| All other kernels | 0.277 | 0.105 | 0.970 | 0.882 |
+
+FP64 refinement and the dense veto account for 52.0% and 56.4% of v2
+kernel time in these traces. Each detector spent about 11–12 ms in
+host-to-device transfers and 3–4 ms in device-to-host transfers. In v2
+the frame loop outside timed native submit/finish calls and explicit
+peak writes used 11–16 ms per detector, including timing overhead. The
+package enters native code once per detector tile. No transfer or Python
+loop speedup is inferred from the change in kernel durations.
+
+## Measurement and replay
+
+The shared test host used an AMD Ryzen 7 5700X, Radeon RX 9060 XT (gfx1200),
+ROCm 7.2, FFTW 3.3.10, Python 3.12.14, NumPy 2.5.5, SciPy 1.18.1, h5py
+3.16.0 and LALSuite 8.0.2. Processes used logical CPUs 5 and 6, niceness
+10, one thread per detector, single-threaded BLAS and two OpenMP threads
+for coincidence. Sampled one-minute system load ranged from 3.25 to 4.71
+during the controlled comparison. The filesystem and rocFFT caches were
+reused. Runs were sequential. Each round rotated the order of `v2`,
+`whole` and `package`, reversing the initial order for O3a.
+
+Use the [quickstart](quickstart.md) to install the package and prepare
+the inputs. Run these commands in a fresh analysis directory containing
+the inputs and the supplied `measurements/phase2/bank.csv`. The O1 run
+synthesizes and checks every row. The O3a run uses the matching NPY bank
+prepared once outside the timer. Replace output directories for each trial.
+
+```bash
+python - <<'PYTHON'
+import numpy as np
+from gw_mf_engine import load_bank
+
+with open("hour/bank.npy", "xb") as output:
+    np.save(output, load_bank("measurements/phase2/bank.csv"))
+PYTHON
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+time taskset -c 5,6 nice -n 10 gw-mf-engine search \
+  --h1 hour/H1.h5 --l1 hour/L1.h5 --bank measurements/phase2/bank.csv \
+  --start 1126257663 --duration 3600 --exclude 1126259423 1126259503 \
+  --backend hip --precision hybrid --details --out o1-run
+time taskset -c 5,6 nice -n 10 gw-mf-engine search \
+  --h1 phase5_5/H1-early.h5 phase5_5/H1-late.h5 \
+  --l1 phase5_5/L1-early.h5 phase5_5/L1-late.h5 --bank hour/bank.npy \
+  --start 1239079391 --duration 3600 --exclude-background 1239082223 1239082303 \
+  --backend hip --precision hybrid --details --out o3a-run
+```
+
+Adapt CPU affinity to the host. Use the
+[archived instructions](https://github.com/danielcadev/gw-matched-filter-engine/blob/8c4bf00/REPRODUCE.md)
+in a separate checkout for the v2 baseline. Time `phase6_v2/search6.py`
+with the hour label, `v2` and a fresh output directory after the builds.
+Wall time runs from process creation through exit. Both implementations
+process 225 frames × 1,000 templates × 2 detectors. Result verification
+is outside the timer.
+
+## Numerical contract
+
+| Input | Live seconds | H1 + L1 peaks | Raw + veto FARs | Slide seconds |
+| --- | ---: | ---: | ---: | ---: |
+| GW150914 | 3,520 | 866,946 + 983,879 | 504 + 504 | 1,342,120 |
+| GW190412 | 3,600 | 844,725 + 997,216 | 415 + 350 | 1,342,120 |
+
+The six timed package runs lost zero peaks and reproduced all **5,319
+foreground FARs**, including all tails. The comparison also covered every
+peak's veto, ordered cluster members for all 401 shifts, slide exposures,
+SNR, reduced χ², reweighted SNR and rank. All saved values in these HIP
+hybrid runs matched the corresponding local v2 records exactly.
+
+The regression tests enforce exact discrete fingerprints on both CPU
+and HIP. With reference binaries, the absolute pointwise limits are
+`2e-10 + 2e-11 × |reference|` for SNR, reweighted SNR and rank and
+`1e-8 + 1e-9 × |reference|` for reduced χ². FP64 implementations may
+differ in the last digits. GW190412 remained first after veto with template
+658, H1 tick 2,948,267 and L1 tick 2,948,263 relative to GPS 1239079383.
+The network SNR was 18.14465556 and the reweighted rank was 17.82377382.
+The O1 event interval was masked in the reference experiment. These are
+regression replays of known inputs. No new discovery or blind test is claimed.
