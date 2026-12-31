@@ -1,4 +1,4 @@
-"""Read aligned GWOSC data and condition complete two-site frames."""
+"""Read aligned GWOSC data and condition complete network frames."""
 
 import hashlib
 from dataclasses import dataclass
@@ -119,8 +119,8 @@ def intervals(mask, origin):
     return (edges.reshape(-1, 2) + origin).tolist()
 
 
-def read_pair(h1, l1, start, duration, exclude, exclude_background):
-    files = {"H1": _files(h1, "H1"), "L1": _files(l1, "L1")}
+def read_network(detectors, start, duration, exclude, exclude_background):
+    files = {site: _files(paths, site) for site, paths in detectors.items()}
     first = max(group[0].start for group in files.values()) + 8
     last = min(group[-1].end for group in files.values()) - 8
     start = first if start is None else start

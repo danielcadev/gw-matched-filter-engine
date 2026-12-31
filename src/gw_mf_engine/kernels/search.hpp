@@ -45,4 +45,7 @@ struct Matches {
     std::vector<Pair> raw, veto;
 };
 Matches coincidences(const Hit *h, int nh, const Hit *l, int nl, int k, const bool *live,
-                     const bool *noise, int seconds);
+                     const bool *noise, int seconds, int window);
+std::vector<int> network_indices(const std::vector<const Hit *> &peaks, const std::vector<int> &sizes,
+                                 int rows, const bool *live, const bool *noise, int seconds,
+                                 const int *windows);

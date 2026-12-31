@@ -1,4 +1,4 @@
-"""Run the same two-site analysis on any compatible strain pair and bank."""
+"""Search a network of interferometers on a common time grid."""
 
 import csv
 import hashlib
@@ -7,6 +7,7 @@ import math
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from importlib import import_module
+from itertools import combinations
 from pathlib import Path
 from time import perf_counter
 
@@ -14,28 +15,29 @@ import numpy as np
 
 from . import _cpu
 from .bank import RATE, ROOTS, load_bank, normalize
-from .strain import condition, intervals, read_pair
+from .network import V2_SITES, coincidences, geometry, overlap
+from .strain import condition, intervals, read_network
 
 BACKENDS = ("auto", "cpu", "hip", "cuda")
 TILE = 1024
 SHIFTS = range(-200, 201)
-COLUMNS = (
-    "template",
-    "h1_gps",
-    "l1_gps",
-    "lag_ms",
-    "h1_snr",
-    "l1_snr",
-    "network_snr",
-    "h1_chi2r",
-    "l1_chi2r",
-    "h1_reweighted",
-    "l1_reweighted",
-    "passes_veto",
-    "rank",
-    "tail",
-    "far_per_day",
-)
+
+
+def _columns(sites):
+    codes = [site.lower() for site in sites]
+    return (
+        "template",
+        *(f"{code}_gps" for code in codes),
+        *("lag_ms" if len(codes) == 2 else f"{a}_{b}_lag_ms" for a, b in combinations(codes, 2)),
+        *(f"{code}_snr" for code in codes),
+        "network_snr",
+        *(f"{code}_chi2r" for code in codes),
+        *(f"{code}_reweighted" for code in codes),
+        "passes_veto",
+        "rank",
+        "tail",
+        "far_per_day",
+    )
 
 
 @dataclass
@@ -53,9 +55,10 @@ class SearchResult:
         """Write human-readable tables, optionally including all structured arrays."""
         out = Path(directory)
         out.mkdir(parents=True, exist_ok=False)
+        fields = _columns(self.peaks)
         for name, columns in (
-            ("candidates", COLUMNS),
-            ("raw", COLUMNS),
+            ("candidates", fields),
+            ("raw", fields),
             ("slides", self.slides[0].keys()),
         ):
             with (out / f"{name}.csv").open("w", encoding="utf-8", newline="") as f:
@@ -132,46 +135,45 @@ def _foreground(records, peaks, origin, exposure):
     bg = np.sort(records["rank"][records["shift"] != 0])
     fg = records[records["shift"] == 0]
     tails = len(bg) - bg.searchsorted(fg["rank"], side="left")
+    columns = _columns(peaks)
+    legacy = tuple(peaks) == V2_SITES
     rows = []
     for pair, count in zip(fg, tails):
-        h = peaks["H1"][pair["h_index"]]
-        l = peaks["L1"][pair["l_index"]]
-        ht, lt = int(h["t"]), int(l["t"])
+        indices = (pair["h_index"], pair["l_index"]) if legacy else pair["indices"]
+        hits = [site[i] for site, i in zip(peaks.values(), indices, strict=True)]
+        ticks = [int(hit["t"]) for hit in hits]
+        snr = [float(hit["snr"]) for hit in hits]
         tail = int(count)
-        rows.append(
-            {
-                "template": int(pair["k"]),
-                "h1_gps": origin + ht / RATE,
-                "l1_gps": origin + lt / RATE,
-                "lag_ms": (ht - lt) * 1000 / RATE,
-                "h1_snr": float(h["snr"]),
-                "l1_snr": float(l["snr"]),
-                "network_snr": math.hypot(h["snr"], l["snr"]),
-                "h1_chi2r": float(h["chi"]),
-                "l1_chi2r": float(l["chi"]),
-                "h1_reweighted": float(h["rw"]),
-                "l1_reweighted": float(l["rw"]),
-                "passes_veto": bool(h["chi"] <= 3 and l["chi"] <= 3),
-                "rank": float(pair["rank"]),
-                "tail": tail,
-                "far_per_day": (tail + 1) * 86400.0 / exposure if exposure else None,
-            }
+        fields = (
+            int(pair["k"]),
+            *(origin + t / RATE for t in ticks),
+            *((a - b) * 1000 / RATE for a, b in combinations(ticks, 2)),
+            *snr,
+            math.hypot(*snr),
+            *(float(hit["chi"]) for hit in hits),
+            *(float(hit["rw"]) for hit in hits),
+            all(hit["chi"] <= 3 for hit in hits),
+            float(pair["rank"]),
+            tail,
+            (tail + 1) * 86400.0 / exposure if exposure else None,
         )
+        rows.append(dict(zip(columns, fields, strict=True)))
     return rows
 
 
-def _coincide(peaks, size, origin, live, noise):
-    raw, veto = _cpu.coincidences(peaks["H1"], peaks["L1"], size, live, noise)
+def _coincide(peaks, size, origin, live, noise, windows=None):
+    if windows is None:
+        windows, _ = geometry(peaks)
+    raw, veto = coincidences(peaks, size, live, noise, windows)
     pairs = {"raw": raw, "veto": veto}
     counts = {key: np.bincount(data["shift"] + 200, minlength=401) for key, data in pairs.items()}
     slides = []
     for i, shift in enumerate(SHIFTS):
-        distance = abs(shift)
-        overlap = (noise[distance:] & noise[:-distance]).sum() if distance else live.sum()
+        seconds = overlap(noise, shift, len(peaks)) if shift else int(live.sum())
         slides.append(
             {
                 "shift_s": shift,
-                "seconds": int(overlap),
+                "seconds": seconds,
                 "raw": int(counts["raw"][i]),
                 "veto": int(counts["veto"][i]),
             }
@@ -183,10 +185,13 @@ def _coincide(peaks, size, origin, live, noise):
 
 
 def search(
-    h1,
-    l1,
-    bank,
+    h1=None,
+    l1=None,
+    bank=None,
     *,
+    v1=None,
+    detectors=None,
+    positions=None,
     backend="auto",
     precision="fp64",
     start=None,
@@ -196,6 +201,9 @@ def search(
 ):
     """Search GWOSC files with a bank of frequency-domain templates.
 
+    Supply at least two sites by code in detectors, or use h1, l1 and v1.
+    The original search(h1, l1, bank) call retains the v2 coincidence window.
+    Additional sites can provide Earth-fixed (x, y, z) metres in positions.
     Each site accepts a path or a sequence of non-overlapping paths. The
     optional GPS start and duration refer to scored 16 s centers. Each needs
     8 s context on either side. Half-open GPS exclusions remove intersecting
@@ -207,12 +215,25 @@ def search(
     if precision not in ("fp64", "hybrid"):
         raise ValueError("precision must be fp64 or hybrid")
     begin = perf_counter()
+    files_by_site = dict(detectors or {})
+    if not all(isinstance(site, str) for site in files_by_site):
+        raise ValueError("Detector codes must be strings")
+    for site, paths in (("H1", h1), ("L1", l1), ("V1", v1)):
+        if paths is not None:
+            if site in files_by_site:
+                raise ValueError(f"Duplicate detector {site}")
+            files_by_site[site] = paths
+    if bank is None:
+        raise ValueError("Supply a template bank")
+    files_by_site = dict(sorted(files_by_site.items()))
+    windows, network = geometry(files_by_site, positions)
     selected, engine = _backend(backend)
     after_backend = perf_counter()
-    strain, origin, frames, live, noise, files = read_pair(
-        h1, l1, start, duration, exclude, exclude_background
+    strain, origin, frames, live, noise, files = read_network(
+        files_by_site, start, duration, exclude, exclude_background
     )
-    seconds = len(strain["H1"][0]) // strain["H1"][1]
+    samples, fs = next(iter(strain.values()))
+    seconds = len(samples) // fs
     read = perf_counter()
     waveforms = load_bank(bank)
     prepared = perf_counter()
@@ -230,7 +251,7 @@ def search(
     foreground = _mask(seconds, frames[live])
     background = _mask(seconds, frames[noise])
     pairs, slides, exposure, raw, veto = _coincide(
-        peaks, len(waveforms), origin, foreground, background
+        peaks, len(waveforms), origin, foreground, background, windows
     )
     done = perf_counter()
     timings = {
@@ -259,4 +280,6 @@ def search(
         "detectors": detector,
         "seconds": timings,
     }
+    if tuple(peaks) != V2_SITES:
+        metadata["network"] = network
     return SearchResult(veto, raw, slides, peaks, pairs, metadata)

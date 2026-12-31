@@ -197,10 +197,10 @@ independently.
   detector with the larger `seconds.total` in each run's `summary.json`.
   The [HIP measurements](portable.csv) use `build=portable` and
   `bytecode=precompiled`.
-- **—** means the scan time was not retained. The Colab runs used
-  [`benchmark_gpu.py`](../benchmark_gpu.py), which prints the wall time and
-  removes each temporary output directory after verification. The total
-  alone cannot recover the scan or separate CPU and I/O costs.
+- **—** means the scan time was not retained. The [benchmark at 4470e83](https://github.com/danielcadev/gw-matched-filter-engine/blob/4470e8386f497900632355da7099d958831d8bdb/benchmark_gpu.py)
+  printed only the total time before removing its temporary output.
+  That total cannot recover the scan or separate CPU and I/O costs.
+  [New runs](quickstart.md#benchmark-and-verify-a-gpu) save both timings.
 
 **Host differences**
 

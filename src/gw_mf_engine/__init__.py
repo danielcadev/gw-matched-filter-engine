@@ -1,4 +1,4 @@
-"""Matched filtering on coincident Hanford and Livingston data."""
+"""Matched filtering and coincidences across a network of interferometers."""
 
 from .bank import load_bank
 from .search import SearchResult, search

@@ -2,6 +2,7 @@
 #include <pybind11/complex.h>
 #include <pybind11/numpy.h>
 #include <pybind11/pybind11.h>
+#include <pybind11/stl.h>
 #include <limits>
 
 namespace py = pybind11;
@@ -49,24 +50,58 @@ PYBIND11_MODULE(GW_GPU_MODULE, m) {
     m.def("scan", scan);
 }
 #else
+static void check_masks(int k, const Array<bool> &live, const Array<bool> &noise) {
+    if (k <= 0 || live.ndim() != 1 || noise.ndim() != 1 || live.size() != noise.size() ||
+        live.size() == 0 || live.size() > std::numeric_limits<int>::max() / 1024 - slides)
+        throw py::value_error("Invalid coincidence dimensions");
+}
+
+static int hit_count(const Array<Hit> &hits) {
+    if (hits.ndim() != 1 || hits.size() > std::numeric_limits<int>::max())
+        throw py::value_error("Invalid peak dimensions");
+    return int(hits.size());
+}
+
 PYBIND11_MODULE(_cpu, m) {
     PYBIND11_NUMPY_DTYPE(Hit, k, t, snr, chi, rw);
     PYBIND11_NUMPY_DTYPE(Pair, shift, k, h, l, rank, h_index, l_index);
     m.def("scan", scan);
     m.def("coincidences",
-          [](Array<Hit> h, Array<Hit> l, int k, Array<bool> live, Array<bool> noise) {
-              if (k <= 0 || live.size() != noise.size() || live.size() == 0 ||
-                  live.size() > std::numeric_limits<int>::max() / 1024 - slides ||
-                  h.size() > std::numeric_limits<int>::max() ||
-                  l.size() > std::numeric_limits<int>::max())
-                  throw py::value_error("Invalid coincidence dimensions");
+          [](Array<Hit> h, Array<Hit> l, int k, Array<bool> live, Array<bool> noise, int window) {
+              check_masks(k, live, noise);
+              if (window < 0 || window >= 512) throw py::value_error("Invalid coincidence window");
+              int nh = hit_count(h), nl = hit_count(l);
               Matches pairs;
               {
                   py::gil_scoped_release release;
-                  pairs = coincidences(h.data(), int(h.size()), l.data(), int(l.size()), k,
-                                       live.data(), noise.data(), int(live.size()));
+                  pairs = coincidences(h.data(), nh, l.data(), nl, k, live.data(), noise.data(),
+                                       int(live.size()), window);
               }
               return py::make_tuple(owned(std::move(pairs.raw)), owned(std::move(pairs.veto)));
+          }, py::arg("h"), py::arg("l"), py::arg("k"), py::arg("live"), py::arg("noise"),
+          py::arg("window") = 12);
+    m.def("network_indices",
+          [](const std::vector<Array<Hit>> &peaks, int k, Array<bool> live, Array<bool> noise,
+             Array<int> windows) {
+              check_masks(k, live, noise);
+              auto n = py::ssize_t(peaks.size());
+              if (n < 3 || windows.ndim() != 2 || windows.shape(0) != n || windows.shape(1) != n)
+                  throw py::value_error("Expected a square matrix of coincidence windows");
+              for (py::ssize_t i = 0; i < windows.size(); ++i)
+                  if (windows.data()[i] < 0 || windows.data()[i] >= 512)
+                      throw py::value_error("Invalid coincidence window");
+              std::vector<int> sizes, result;
+              std::vector<const Hit *> data;
+              for (const auto &site : peaks) {
+                  sizes.push_back(hit_count(site));
+                  data.push_back(site.data());
+              }
+              {
+                  py::gil_scoped_release release;
+                  result = network_indices(data, sizes, k, live.data(), noise.data(),
+                                           int(live.size()), windows.data());
+              }
+              return owned(std::move(result)).reshape({-1, int(n) + 1});
           });
 }
 #endif

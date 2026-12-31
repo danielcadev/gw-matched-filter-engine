@@ -48,7 +48,28 @@ def read_output(out):
     )
 
 
-def run(hour, backend, data, bank, out):
+def record_timing(path, hour, backend, wall_s, detectors):
+    """Use the longer detector worker, as in the original HIP measurements."""
+    site = max(detectors, key=lambda key: detectors[key]["seconds"]["total"])
+    scan_s = detectors[site]["seconds"]["scan"]
+    row = {
+        "event": f"GW{hour}",
+        "backend": backend,
+        "wall_s": wall_s,
+        "scan_s": scan_s,
+        "scan_site": site,
+        "outside_scan_s": wall_s - scan_s,
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", newline="", encoding="utf-8") as stream:
+        writer = csv.DictWriter(stream, fieldnames=row)
+        if stream.tell() == 0:
+            writer.writeheader()
+        writer.writerow(row)
+    return scan_s
+
+
+def run(hour, backend, data, bank, out, timings=None):
     spec = inputs(data, hour)
     cmd = ["gw-mf-engine", "search", "--backend", backend, "--precision", "hybrid"]
     cmd += ["--duration", "3600", "--bank", bank, "--details", "--out", out]
@@ -71,7 +92,18 @@ def run(hour, backend, data, bank, out):
         check_local_floats(result, Path(os.environ["GW_MF_V2_RESULTS"]) / f"{hour}-1-v2")
     peaks = sum(len(records) for records in result.peaks.values())
     fars = len(result.raw) + len(result.candidates)
-    print(f"GW{hour} {backend} {seconds:.3f} s, {peaks} peaks, {fars} FARs, v2 PASS", flush=True)
+    scan = record_timing(
+        timings or Path("bench") / f"{backend}.csv",
+        hour,
+        backend,
+        seconds,
+        result.metadata["detectors"],
+    )
+    print(
+        f"GW{hour} {backend} wall_s={seconds:.6f} scan_s={scan:.6f}, "
+        f"{peaks} peaks, {fars} FARs, v2 PASS",
+        flush=True,
+    )
     if hour == "190412":
         event = result.candidates[0]
         print(f"GW190412 #1, SNR {event['network_snr']:.4f}, FAR {event['far_per_day']:.5f}/day")
@@ -83,6 +115,9 @@ def main():
     parser.add_argument("backend", choices=("cuda", "hip"))
     parser.add_argument("--fetch", action="store_true", help="Download and verify the six inputs")
     parser.add_argument("--repeats", type=int, default=3)
+    parser.add_argument(
+        "--timings", type=Path, help="Append CSV rows (default bench/<backend>.csv)"
+    )
     args = parser.parse_args()
     if not __debug__ or args.repeats < 1:
         parser.error("Enable Python assertions and use at least one repetition")
@@ -101,8 +136,10 @@ def main():
             times = []
             for _ in range(args.repeats):
                 with tempfile.TemporaryDirectory(dir=tmp) as folder:
-                    times.append(run(hour, args.backend, data, bank, Path(folder) / "out"))
-            print(f"GW{hour} median {statistics.median(times):.3f} s", flush=True)
+                    times.append(
+                        run(hour, args.backend, data, bank, Path(folder) / "out", args.timings)
+                    )
+            print(f"GW{hour} median wall_s={statistics.median(times):.6f}", flush=True)
 
 
 if __name__ == "__main__":

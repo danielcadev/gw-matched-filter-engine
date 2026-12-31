@@ -11,10 +11,24 @@ def main():
         prog="gw-mf-engine", description="Search coincident GWOSC strain"
     )
     commands = parser.add_subparsers(dest="command", required=True)
-    run = commands.add_parser("search", help="Run the two-detector search")
-    run.add_argument("--h1", type=Path, nargs="+", required=True, help="Hanford GWOSC HDF5 files")
+    run = commands.add_parser("search", help="Search two or more detectors")
+    for code, name in (("h1", "Hanford"), ("l1", "Livingston"), ("v1", "Virgo")):
+        run.add_argument(f"--{code}", type=Path, nargs="+", help=f"{name} GWOSC HDF5 files")
     run.add_argument(
-        "--l1", type=Path, nargs="+", required=True, help="Livingston GWOSC HDF5 files"
+        "--detector",
+        action="append",
+        nargs="+",
+        metavar=("IFO", "FILE"),
+        default=[],
+        help="Detector code followed by its GWOSC files, once per detector",
+    )
+    run.add_argument(
+        "--position",
+        action="append",
+        nargs=4,
+        metavar=("IFO", "X", "Y", "Z"),
+        default=[],
+        help="Earth-fixed vertex in metres for a detector without built-in coordinates",
     )
     run.add_argument("--bank", type=Path, required=True, help="CSV, NPY or HDF5 template bank")
     run.add_argument("--start", type=int, help="First scored GPS second")
@@ -37,14 +51,25 @@ def main():
     run.add_argument(
         "--out", type=Path, required=True, help="New directory for CSV and JSON results"
     )
-    run.add_argument("--details", action="store_true", help="Save peak and pair arrays as NPY")
+    run.add_argument(
+        "--details", action="store_true", help="Save peak and coincidence arrays as NPY"
+    )
     args = vars(parser.parse_args())
     args.pop("command")
     out, details = args.pop("out"), args.pop("details")
     if out.exists():
         parser.error("Choose a new output directory")
     try:
-        result = search(**args)
+        detectors, positions = {}, {}
+        for site, *paths in args.pop("detector"):
+            if not paths or site in detectors:
+                parser.error("Use --detector IFO FILE [FILE ...] once per detector")
+            detectors[site] = paths
+        for site, *xyz in args.pop("position"):
+            if site in positions:
+                parser.error(f"Duplicate position for {site}")
+            positions[site] = tuple(map(float, xyz))
+        result = search(**args, detectors=detectors, positions=positions)
         result.write(out, details=details)
     except (OSError, ValueError, KeyError, RuntimeError, ImportError) as exc:
         parser.error(str(exc))

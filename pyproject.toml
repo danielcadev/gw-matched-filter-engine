@@ -5,7 +5,7 @@ build-backend = "scikit_build_core.build"
 [project]
 name = "gw-mf-engine"
 version = "2.1.0.dev0"
-description = "Two-detector matched filtering for GWOSC strain with FFTW, AMD HIP or NVIDIA CUDA"
+description = "Multi-detector matched filtering for GWOSC strain with FFTW, AMD HIP or NVIDIA CUDA"
 readme = "docs/quickstart.md"
 requires-python = ">=3.11"
 license = "MIT"

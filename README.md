@@ -2,7 +2,7 @@
 
 [![Zenodo DOI for all versions](https://zenodo.org/badge/DOI/10.5281/zenodo.25794930.svg)](https://doi.org/10.5281/zenodo.25794930)
 
-`gw-mf-engine` searches for short gravitational-wave signals in public LIGO strain from Hanford (H1) and Livingston (L1). Its Python API and command line run the same two-detector search. Each candidate includes detector and network signal-to-noise ratios (SNRs), a reduced χ² consistency test, coincidence times and an empirical false-alarm rate (FAR).
+`gw-mf-engine` searches for short gravitational-wave signals in GWOSC strain from two or more interferometers. Its Python API and command line require a peak from the same template at every selected site. Each candidate includes detector and network signal-to-noise ratios (SNRs), reduced χ² consistency tests, arrival times, pairwise delays and an empirical false-alarm rate (FAR).
 
 **Four GPUs, zero missed peaks.** The same hybrid search ranked GW190412 first after veto on the Radeon RX 9060 XT, Tesla T4, NVIDIA L4 and A100 40 GB. Each GPU reproduced **5,319/5,319 foreground FARs** from v2 across two benchmark hours and three repetitions.
 
@@ -54,6 +54,15 @@ print(result.candidates[:1])
 result.write("my-search", details=True)
 ```
 
+To require a coincidence across Hanford, Livingston and Virgo, add the Virgo files.
+
+```bash
+gw-mf-engine search --h1 H1.h5 --l1 L1.h5 --v1 V1.h5 --bank templates.npy \
+  --backend cpu --out hlv-search
+```
+
+The [network search](docs/quickstart.md#search-a-detector-network) checks the light-travel limit for every pair. H1 and L1 alone retain the archived 12-tick window. The multi-site tests use synthetic injections. The real-hour GPU measurements below cover H1 and L1.
+
 ### Enable GPU filtering
 
 The [same kernels](src/gw_mf_engine/kernels/filter.cu) build with AMD HIP/rocFFT or NVIDIA CUDA/cuFFT. The [adapter](src/gw_mf_engine/kernels/gpu.hpp) handles streams, memory, FFT plans and 32-lane shuffles. CPU coincidence, clustering and FAR are shared. Select the backend at runtime with `--backend auto|cpu|hip|cuda` or the Python `backend` argument. `auto` tries HIP, then CUDA, then CPU. Explicit GPU requests fail if unavailable.
@@ -88,7 +97,7 @@ The [4470e83 source](https://github.com/danielcadev/gw-matched-filter-engine/tre
 | NVIDIA L4 · CUDA | Colab, 12 vCPUs | 16.566 | — | 15.160 | — |
 | NVIDIA A100 40 GB · CUDA | Colab, 12 vCPUs | 12.138 | — | 10.206 | — |
 
-`wall_s` covers the full CLI from launch through output and exit. `scan_s` measures the GPU frame loop through the χ² veto for the detector worker that took longer overall. **—** means the CUDA logs retained only the total time. Colab's virtual CPUs and storage affect file reads, conditioning and post-processing. These times compare complete systems and cannot isolate GPU speed or the cost of virtualization.
+`wall_s` covers the full CLI from launch through output and exit. `scan_s` measures the GPU frame loop through the χ² veto for the detector worker that took longer overall. **—** means the original CUDA logs retained only the total time. The [current benchmark](docs/quickstart.md#benchmark-and-verify-a-gpu) saves both times to CSV. Colab's virtual CPUs and storage affect file reads, conditioning and post-processing. These times compare complete systems and cannot isolate GPU speed or the cost of virtualization.
 
 The CPU, HIP and CUDA regression tests passed in FP64 and hybrid mode. GW190412 had network SNR **18.1447** and FAR **0.06438/day**. See the [individual timings, host details and parity checks](docs/performance.md#portable-gpu-validation).
 

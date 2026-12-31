@@ -1,6 +1,6 @@
 # Getting started with gw-mf-engine
 
-Search H1 and L1 open strain for coincident, short gravitational-wave
+Search open strain from two or more detectors for coincident, short gravitational-wave
 signals. The command and Python API run the same offline analysis. Start
 with CPU FP64 when checking a new bank. The experimental false-alarm rate
 (FAR) describes this specific search, its selected background and its cuts.
@@ -72,7 +72,7 @@ rates are 4096 and 16384 Hz. No resampling or gap filling takes place.
   These refer to the scored centers. Supply 8 s of context at both ends.
   Defaults use the first complete common center and as many full centers
   as fit. A pair of 32 s files provides one center.
-- A valid frame needs 32 s of finite data at both sites and the GWOSC
+- A valid frame needs 32 s of finite data at every site and the GWOSC
   `DATA` bit. The reader enforces `CBC_CAT1`, `CBC_CAT2`, `NO_CBC_HW_INJ`
   and `NO_BURST_HW_INJ` where present. Inspect `unavailable_flags` and
   `invalid_gps` in the summary before interpreting results.
@@ -87,6 +87,50 @@ rates are 4096 and 16384 Hz. No resampling or gap filling takes place.
   admitted rows. Both GPUs refine guarded samples with a dense FP64 fallback.
   On CPU, rows with many peaks can make hybrid slower than FP64. The
   safety margin is empirical. Recheck new inputs against FP64.
+
+### Search a detector network
+
+```bash
+gw-mf-engine search --h1 H1.h5 --l1 L1.h5 --v1 V1.h5 \
+  --bank templates.npy --backend cpu --details --out hlv
+```
+
+```python
+from gw_mf_engine import search
+
+result = search(
+    detectors={"H1": "H1.h5", "L1": "L1.h5", "V1": "V1.h5"},
+    bank="templates.npy", backend="cpu",
+)
+print(result.metadata["network"]["light_travel_s"])
+print(result.candidates[:1])
+```
+
+Use `--detector K1 file1.h5 file2.h5` once per additional site. This form
+also works on its own, for example `--detector L1 L1.h5 --detector V1 V1.h5`.
+The codes must match the HDF5 detector metadata. Built-in H1, H2, L1, V1,
+K1, G1, I1 and T1 locations use [LALSuite detector vertices](https://lscsoft.docs.ligo.org/lalsuite/7.26/lal/group___l_a_l_detectors__h.html).
+For a new code such as X1, provide its Earth-centred, Earth-fixed position
+in metres with `--position X1 X Y Z` or `positions={"X1": (x, y, z)}`.
+
+The search requires a peak from the same template at **every** site.
+It tests every pair against the straight-line distance between vertices
+divided by 299,792,458 m/s. The largest accepted lag on the 1,024 Hz grid
+is the floor of this time in ticks. For H1, L1 and V1 the limits are
+10 ticks for H1–L1 and 27 for both Virgo baselines. These are maximum
+delays over sky directions. Passing them alone does not establish a common
+sky location. **H1 and L1 alone** retain the v2 window of 12 ticks,
+including the original timing allowance.
+
+Sites sort by code. For a slide of `s` seconds the search adds `i × s`
+to site `i` starting at index zero, so H1, L1 and V1 shift by 0, `s`
+and `2s`. Every shifted peak must fall in the intersection of all shifted
+live masks. This same intersection gives the exposure. There is no wrap.
+The two branches cluster independently within 256 ticks of the first
+site's arrival, using the quadrature sum of SNRs or of reweighted SNRs.
+The latter requires reduced χ² ≤ 3 at every site. A missing site removes
+the frame from the whole network. Run a smaller network separately to
+study a subset. Each selection has its own background and FAR.
 
 ## Supply a bank
 
@@ -131,13 +175,20 @@ Both interfaces require a new output directory. They write the following files.
 | `slides.csv` | Shift in seconds, overlap exposure and both cluster counts for every shift including zero. |
 | `summary.json` | Selected backend, masks, input checksums, PSD and normalized bank hashes, counts and timings. |
 
-`--details` or `details=True` also writes `H1.npy`, `L1.npy`, `raw.npy` and
-`veto.npy`. Load them with `numpy.load` and `allow_pickle=False`. The same
+`--details` or `details=True` also writes one peak file per site, such as
+`V1.npy`, plus `raw.npy` and `veto.npy`. Load them with `numpy.load` and
+`allow_pickle=False`. The same
 structured arrays are in `result.peaks` and `result.pairs`. Peak fields
 `k,t,snr,chi,rw` hold the template row, tick, SNR, reduced χ² and reweighted
-SNR. Pair fields `shift,k,h,l,rank,h_index,l_index` give the integer slide in
+SNR. For H1 and L1 alone, fields `shift,k,h,l,rank,h_index,l_index` give the integer slide in
 seconds, template, original detector ticks, score and indices into both peak
 arrays. GPS is `tick_epoch_gps + tick / 1024`. Lag is H1 minus L1.
+
+Other networks use `shift,k,ticks,rank,indices`. The two array fields give
+original ticks and peak indices in `summary.json`'s `network.sites` order.
+The summary also records positions, light-travel times, accepted tick
+limits and slide multipliers. CSV delays are first site minus second,
+using `lag_ms` for a pair or names such as `h1_v1_lag_ms` for larger networks.
 
 ## Replay GW190412
 
@@ -192,6 +243,14 @@ clustering, FAR and detailed output. The GW150914 run masks the event and
 builds its bank from CSV. GW190412 remains in the foreground and uses the
 same bank saved as NPY before timing. Downloads, builds, NPY preparation,
 verification and temporary file cleanup are outside the timer.
+
+Each verified run appends a row to `bench/hip.csv` or `bench/cuda.csv`
+before temporary files are removed. Use `--timings FILE` for another path.
+`wall_s` covers the CLI process. `scan_s` measures the native frame loop
+through veto for the worker with the longer total time (`scan_site`).
+The workers overlap. `outside_scan_s` is the difference, including setup,
+I/O, post-processing and any other work outside that interval. These
+elapsed times cannot isolate kernel time or CPU utilization.
 
 Each run must reproduce v2 input hashes, all ordered peak IDs and veto bits,
 all coincidence IDs and both branches' exact tails and FARs. The two hours
