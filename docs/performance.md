@@ -1,10 +1,14 @@
 # Profiling and validation on the two v2 hours
 
-The table compares the **median of three fresh processes per case**, in
-seconds. The current-session control is an independent checkout of
+For measurements on the RX 9060 XT, T4, L4 and A100, see
+[Portable GPU validation](#portable-gpu-validation).
+
+The first comparison uses the [original package](https://github.com/danielcadev/gw-matched-filter-engine/tree/39cad6a)
+and reports the **median of three fresh processes per case**, in
+seconds. The same-session control is an independent checkout of
 [8c4bf00](https://github.com/danielcadev/gw-matched-filter-engine/tree/8c4bf00).
 The two original measurements provide historical context. Speedups use the
-current-session control. [All runs and stage times](timings.csv) include
+same-session control. [All runs and stage times](timings.csv) include
 sampled system load and total device memory in use.
 
 | Input hour | Archived v2 | v2 replay, min / median / max | Package, min / median / max | Replay / package | Wall time saved |
@@ -149,8 +153,8 @@ peak's veto, ordered cluster members for all 401 shifts, slide exposures,
 SNR, reduced χ², reweighted SNR and rank. All saved values in these HIP
 hybrid runs matched the corresponding local v2 records exactly.
 
-The regression tests enforce exact discrete fingerprints on both CPU
-and HIP. With reference binaries, the absolute pointwise limits are
+The regression tests enforce exact discrete fingerprints on CPU, HIP
+and CUDA. With reference binaries, the absolute pointwise limits are
 `2e-10 + 2e-11 × |reference|` for SNR, reweighted SNR and rank and
 `1e-8 + 1e-9 × |reference|` for reduced χ². FP64 implementations may
 differ in the last digits. GW190412 remained first after veto with template
@@ -160,6 +164,74 @@ The O1 event interval was masked in the reference experiment. These are
 regression replays of known inputs. No new discovery or blind test is claimed.
 
 ## Portable GPU validation
+
+All four systems ran the hybrid search from the source published in
+[4470e83](https://github.com/danielcadev/gw-matched-filter-engine/tree/4470e8386f497900632355da7099d958831d8bdb).
+Each run used the same checksummed H1/L1 inputs, masks and 1,000 templates
+for 225 frames per detector. Times are in seconds, with three fresh CLI
+processes per hour. We calculated the medians of `wall_s` and `scan_s`
+independently.
+
+| GPU | Hour | `wall_s` in run order | Median `wall_s` | Median `scan_s` |
+| --- | --- | ---: | ---: | ---: |
+| Radeon RX 9060 XT · HIP | GW150914 | 9.936 / 9.979 / 10.087 | 9.979 | 5.175 |
+| Radeon RX 9060 XT · HIP | GW190412 | 9.840 / 9.586 / 9.937 | 9.840 | 5.877 |
+| Tesla T4 · CUDA | GW150914 | 23.268 / 23.748 / 22.710 | 23.268 | — |
+| Tesla T4 · CUDA | GW190412 | 22.348 / 23.092 / 21.703 | 22.348 | — |
+| NVIDIA L4 · CUDA | GW150914 | 16.580 / 16.532 / 16.566 | 16.566 | — |
+| NVIDIA L4 · CUDA | GW190412 | 15.147 / 15.160 / 15.291 | 15.160 | — |
+| NVIDIA A100 40 GB · CUDA | GW150914 | 12.341 / 12.138 / 12.084 | 12.138 | — |
+| NVIDIA A100 40 GB · CUDA | GW190412 | 10.161 / 10.253 / 10.206 | 10.206 | — |
+
+**What the clocks measure**
+
+- `wall_s` runs from CLI launch through exit. It includes HDF5 reads and
+  hashing, bank preparation, conditioning, GPU setup and warm-up, filtering,
+  veto, coincidence, clustering, time slides, FARs and detailed output.
+  The GW150914 run builds templates from CSV. GW190412 loads the same bank
+  from NPY. Downloads, compilation, NPY conversion and verification fall
+  outside the timer.
+- `scan_s` is host elapsed time in the [native frame loop](../src/gw_mf_engine/kernels/filter.cu),
+  including transfers, screening, refinement and veto. It excludes plan
+  setup and warm-up. H1 and L1 overlap, so we take `seconds.scan` from the
+  detector with the larger `seconds.total` in each run's `summary.json`.
+  The [HIP measurements](portable.csv) use `build=portable` and
+  `bytecode=precompiled`.
+- **—** means the scan time was not retained. The Colab runs used
+  [`benchmark_gpu.py`](../benchmark_gpu.py), which prints the wall time and
+  removes each temporary output directory after verification. The total
+  alone cannot recover the scan or separate CPU and I/O costs.
+
+**Host differences**
+
+The local Ryzen 7 5700X used logical CPUs 5 and 6 with ROCm 7.2. Colab
+provided two Xeon vCPUs for the T4 and twelve for each of the L4 and
+A100-SXM4-40GB. The Colab runs used nvcc 13.0.88, cuFFT 12 and driver
+580.82.07. The local series included a separate full-hour warm-up per
+input. Colab ran the three timed repetitions directly.
+
+Virtual CPU scheduling, storage and cache state can change the time spent
+reading strain, preparing templates and computing coincidences on the CPU.
+The hosts differed along with the GPUs, so a difference in `wall_s` cannot
+be attributed to the accelerator or to virtualization alone.
+
+**Parity with v2**
+
+Each GPU matched all 3,692,766 peak identities per pair of hours, with
+**zero missing or extra peaks**. Veto decisions, ordered coincidences
+across 401 shifts and foreground tail counts agreed. Each GPU reproduced
+**5,319/5,319 foreground FARs** exactly. Counting both raw and post-veto
+results, each of the three rounds contributed 1,008 rows for GW150914
+and 765 for GW190412. SNR, reduced χ², reweighted SNR and rank passed the
+[pointwise tolerances](#numerical-contract). GW190412 ranked first after
+veto with template 658, network SNR 18.1447 and FAR 0.06438/day.
+
+Each NVIDIA device also passed two fast GPU tests and four full-hour
+regressions covering FP64 and hybrid mode on both inputs. The separate
+CPU-only installation passed 19 offline tests and four full-hour regressions.
+See the [GPU replay instructions](quickstart.md#benchmark-and-verify-a-gpu).
+
+### Same-host HIP control
 
 The AMD check used a fresh build of [the published package](https://github.com/danielcadev/gw-matched-filter-engine/tree/39cad6a)
 and the shared HIP/CUDA source on the same Ryzen 7 5700X and RX 9060 XT.
@@ -180,7 +252,7 @@ These installations used precompiled Python bytecode, as in the published
 benchmark. We retained a separate series in which both installations ran
 without bytecode caches. Its median times for GW150914 and GW190412 were
 10.942 and 10.448 s for the control and 10.596 and 10.416 s for the port.
-[All individual runs](portable.csv) include one-minute system load and device
+[All local runs](portable.csv) include one-minute system load and device
 memory use sampled on the shared host. The scan column uses the detector
 with the longer worker time. Small timing differences include host activity.
 
@@ -194,6 +266,5 @@ foreground FARs and lost zero peaks. All saved peak and coincidence arrays, fore
 
 A separate CUDA 13.5 build linked cuFFT and contained device code for
 `sm_75`, `sm_80`, `sm_89` and `sm_90`. A combined wheel also loaded both
-extensions on the AMD host. NVIDIA execution, timings and parity remain
-unverified. Use the [GPU benchmark](quickstart.md#benchmark-and-verify-a-gpu)
-on the target machine.
+extensions on the AMD host. The CUDA timings above come from the native
+Colab builds.

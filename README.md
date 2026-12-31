@@ -4,7 +4,7 @@
 
 `gw-mf-engine` searches for short gravitational-wave signals in public LIGO strain from Hanford (H1) and Livingston (L1). Its Python API and command line run the same two-detector search. Each candidate includes detector and network signal-to-noise ratios (SNRs), a reduced χ² consistency test, coincidence times and an empirical false-alarm rate (FAR).
 
-**One hour of H1/L1 data, 1,000 templates, 9.71 s end to end.** On the GW190412 replay, the hybrid AMD GPU search recovered the known event first after veto. Across both benchmark hours and three repetitions, it reproduced **5,319/5,319 foreground FARs** from v2.
+**Four GPUs, zero missed peaks.** The same hybrid search ranked GW190412 first after veto on the Radeon RX 9060 XT, Tesla T4, NVIDIA L4 and A100 40 GB. Each GPU reproduced **5,319/5,319 foreground FARs** from v2 across two benchmark hours and three repetitions.
 
 [Quickstart](#quickstart) · [Python API and file formats](docs/quickstart.md) · [Package benchmarks](#package-benchmarks) · [Validation](docs/performance.md#numerical-contract) · [Contributing](CONTRIBUTING.md)
 
@@ -75,9 +75,24 @@ python benchmark_gpu.py cuda --fetch
 
 For a single search, set `--backend hip` or `--backend cuda` and choose a new output directory. FP64 is the default. `--precision hybrid` screens in FP32 and refines in FP64. Validate the margin against FP64 on new inputs. See the [cloud and offline instructions](docs/quickstart.md#benchmark-and-verify-a-gpu).
 
-The [portability check](docs/performance.md#portable-gpu-validation) compares the shared source with the published package on AMD hardware. The CUDA build has passed compilation and linking. NVIDIA hardware measurements and numerical validation are pending.
-
 ## Package benchmarks
+
+### Portable GPU results
+
+The [4470e83 source](https://github.com/danielcadev/gw-matched-filter-engine/tree/4470e8386f497900632355da7099d958831d8bdb) searched one hour of H1/L1 data per run with 1,000 templates and 225 frames per detector. Values are medians in seconds from three fresh hybrid CLI processes per hour. The GW150914 signal was masked. GW190412 was included in the foreground and excluded from the background.
+
+| GPU | Host | GW150914 `wall_s` | GW150914 `scan_s` | GW190412 `wall_s` | GW190412 `scan_s` |
+|---|---|---:|---:|---:|---:|
+| Radeon RX 9060 XT · HIP | Local Ryzen 7 5700X | 9.979 | 5.175 | 9.840 | 5.877 |
+| Tesla T4 · CUDA | Colab, 2 vCPUs | 23.268 | — | 22.348 | — |
+| NVIDIA L4 · CUDA | Colab, 12 vCPUs | 16.566 | — | 15.160 | — |
+| NVIDIA A100 40 GB · CUDA | Colab, 12 vCPUs | 12.138 | — | 10.206 | — |
+
+`wall_s` covers the full CLI from launch through output and exit. `scan_s` measures the GPU frame loop through the χ² veto for the detector worker that took longer overall. **—** means the CUDA logs retained only the total time. Colab's virtual CPUs and storage affect file reads, conditioning and post-processing. These times compare complete systems and cannot isolate GPU speed or the cost of virtualization.
+
+The CPU, HIP and CUDA regression tests passed in FP64 and hybrid mode. GW190412 had network SNR **18.1447** and FAR **0.06438/day**. See the [individual timings, host details and parity checks](docs/performance.md#portable-gpu-validation).
+
+### Earlier package comparison with v2
 
 These measurements refer to [the original package commit](https://github.com/danielcadev/gw-matched-filter-engine/tree/39cad6a). Each case filters 225 frames per site against 1,000 templates. The table gives median process wall times over three fresh runs per implementation on a shared Ryzen 7 5700X and Radeon RX 9060 XT. **Speedups use the v2 replay from the same session.** The clock includes startup, local file reads, bank preparation, filtering, veto, coincidence, clustering, 400 time slides, FAR calculation and output. Downloads and builds are separate.
 
@@ -187,7 +202,7 @@ These tests time correlation, a batched inverse FFT and a common output check on
 
 [PyCBC CPU](engines.py) uses its compiled correlator, reusable buffers and batched FFTW transforms. C++ was faster in FP64 and PyCBC slightly faster in FP32. The FP64 PyCBC median retains a 176.17 s pass under memory pressure. The phase 3 tables also include a `compact` mode returning only one sample per template. It cannot support a host peak search.
 
-PyCBC supports NVIDIA GPUs via [CUDA FFTs](https://pycbc.org/pycbc/latest/html/fft.html) and exposes [CUDA and CuPy schemes](https://pycbc.org/pycbc/latest/html/_modules/pycbc/scheme.html). The tested version has no native AMD ROCm/HIP matched-filter backend. This project implements its own AMD path. **No NVIDIA hardware or PyCBC GPU backend was benchmarked.** The end-to-end speedups use the C++ CPU pipeline as the baseline.
+PyCBC supports NVIDIA GPUs via [CUDA FFTs](https://pycbc.org/pycbc/latest/html/fft.html) and exposes [CUDA and CuPy schemes](https://pycbc.org/pycbc/latest/html/_modules/pycbc/scheme.html). The tested version has no native AMD ROCm/HIP matched-filter backend. This project implements its own AMD path. **The PyCBC measurements used CPU only.** The archived end-to-end speedups use the C++ CPU pipeline as the baseline. The [CUDA replays](#portable-gpu-results) measured this engine alone.
 
 ## Scientific checks and limits
 
