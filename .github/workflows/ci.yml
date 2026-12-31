@@ -1,0 +1,34 @@
+name: CPU tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install the CPU package
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libfftw3-dev
+          python -m pip install -c environment.lock '.[waveforms,test]' -Ccmake.define.GW_HIP=OFF -Ccmake.define.GW_CUDA=OFF
+      - name: Run offline CPU tests
+        run: python -m pytest -q -m 'not gpu and not regression'
+      - name: Replay both GWOSC hours on CPU
+        if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+        run: |
+          python -c 'from benchmark_gpu import ROOT, fetch_inputs; fetch_inputs(ROOT)'
+          GW_MF_DATA=. python -m pytest -q -m 'regression and not gpu'

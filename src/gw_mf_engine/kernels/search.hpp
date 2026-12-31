@@ -40,7 +40,7 @@ inline double elapsed(Clock::time_point start) {
 }
 
 Output run_filter(const Input &data);
-bool hip_available();
+bool gpu_available();
 struct Matches {
     std::vector<Pair> raw, veto;
 };

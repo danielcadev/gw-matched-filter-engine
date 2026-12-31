@@ -3,7 +3,7 @@
 import argparse
 from pathlib import Path
 
-from .search import search
+from .search import BACKENDS, search
 
 
 def main():
@@ -19,7 +19,7 @@ def main():
     run.add_argument("--bank", type=Path, required=True, help="CSV, NPY or HDF5 template bank")
     run.add_argument("--start", type=int, help="First scored GPS second")
     run.add_argument("--duration", type=int, help="Scored span in seconds (multiple of 16)")
-    run.add_argument("--backend", choices=["auto", "cpu", "hip"], default="auto")
+    run.add_argument("--backend", choices=BACKENDS, default="auto")
     run.add_argument("--precision", choices=["fp64", "hybrid"], default="fp64")
     for option, text in (
         ("--exclude", "Exclude centers from the entire search"),

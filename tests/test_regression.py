@@ -16,8 +16,8 @@ REFERENCE = ROOT / "measurements/phase6_v2/checks.json"
 MODES = [
     ("cpu", "fp64"),
     ("cpu", "hybrid"),
-    pytest.param("hip", "fp64", marks=pytest.mark.gpu),
-    pytest.param("hip", "hybrid", marks=pytest.mark.gpu),
+    pytest.param("gpu", "fp64", marks=pytest.mark.gpu),
+    pytest.param("gpu", "hybrid", marks=pytest.mark.gpu),
 ]
 
 
@@ -114,9 +114,11 @@ def check_local_floats(result, folder):
 @pytest.mark.regression
 @pytest.mark.parametrize("hour", ["150914", "190412"])
 @pytest.mark.parametrize("backend,precision", MODES)
-def test_v2_hour(hour, backend, precision):
+def test_v2_hour(hour, backend, precision, request):
     if "GW_MF_DATA" not in os.environ:
         pytest.skip("Set GW_MF_DATA to the GWOSC fixture root")
+    if backend == "gpu":
+        backend = request.getfixturevalue("gpu_backend")
     data = Path(os.environ["GW_MF_DATA"])
     bank = data / "hour/bank.npy"
     if not bank.exists():

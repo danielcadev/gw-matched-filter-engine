@@ -6,6 +6,7 @@ import json
 import math
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from importlib import import_module
 from pathlib import Path
 from time import perf_counter
 
@@ -15,6 +16,7 @@ from . import _cpu
 from .bank import RATE, ROOTS, load_bank, normalize
 from .strain import condition, intervals, read_pair
 
+BACKENDS = ("auto", "cpu", "hip", "cuda")
 TILE = 1024
 SHIFTS = range(-200, 201)
 COLUMNS = (
@@ -69,21 +71,21 @@ class SearchResult:
 
 
 def _backend(name):
-    if name not in ("auto", "cpu", "hip"):
-        raise ValueError("backend must be auto, cpu or hip")
-    if name != "cpu":
+    if name not in BACKENDS:
+        raise ValueError(f"backend must be one of {', '.join(BACKENDS)}")
+    if name == "cpu":
+        return "cpu", _cpu
+    for device in ("hip", "cuda") if name == "auto" else (name,):
         try:
-            from . import _hip
+            engine = import_module(f"._{device}", __package__)
         except ImportError as exc:
-            if name == "hip":
-                raise RuntimeError(
-                    "HIP extension unavailable. Check the build and ROCm libraries."
-                ) from exc
-        else:
-            if _hip.available():
-                return "hip", _hip
-            if name == "hip":
-                raise RuntimeError("No accessible HIP device")
+            if name != "auto":
+                raise RuntimeError(f"{device.upper()} extension unavailable. {exc}") from exc
+            continue
+        if engine.available():
+            return device, engine
+        if name != "auto":
+            raise RuntimeError(f"No accessible {device.upper()} device")
     return "cpu", _cpu
 
 
@@ -198,6 +200,8 @@ def search(
     optional GPS start and duration refer to scored 16 s centers. Each needs
     8 s context on either side. Half-open GPS exclusions remove intersecting
     centers from all branches or only from PSD estimation and time slides.
+    The auto backend tries HIP, CUDA and CPU in that order. An explicit
+    GPU backend requires its extension and a visible device.
     Use precision='hybrid' to enable guarded single-precision screening.
     """
     if precision not in ("fp64", "hybrid"):

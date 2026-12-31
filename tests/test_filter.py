@@ -56,22 +56,22 @@ def test_center_and_distance_order():
 
 @pytest.mark.gpu
 @pytest.mark.parametrize("hybrid", [False, True])
-def test_hip_peaks_and_dense_fallback(hybrid):
-    gpu = _backend("hip")[1]
+def test_gpu_peaks_and_dense_fallback(hybrid, gpu_backend):
+    gpu = _backend(gpu_backend)[1]
     rng = np.random.default_rng(558)
     # The second spectrum produces more than 64 possible peaks in one row.
     dense = (rng.normal(size=BINS) + 1j * rng.normal(size=BINS)) * 1.65 / np.sqrt(BINS)
     for x in (impulse(11002, 4.000001), dense, impulse(11002, 3.999999)):
         cpu = run(_cpu, x, False)
-        hip = run(gpu, x, hybrid)
+        actual = run(gpu, x, hybrid)
         if x is dense:
             assert len(cpu) > 3 * 64
         for field in ("k", "t"):
-            np.testing.assert_array_equal(hip[field], cpu[field])
+            np.testing.assert_array_equal(actual[field], cpu[field])
         for field in ("snr", "rw", "chi"):
             tol = (1e-8, 1e-9) if field == "chi" else (2e-10, 2e-11)
-            np.testing.assert_allclose(hip[field], cpu[field], atol=tol[0], rtol=tol[1])
-        np.testing.assert_array_equal(hip["chi"] > 3, cpu["chi"] > 3)
+            np.testing.assert_allclose(actual[field], cpu[field], atol=tol[0], rtol=tol[1])
+        np.testing.assert_array_equal(actual["chi"] > 3, cpu["chi"] > 3)
 
 
 def test_coincidence_cluster_and_inclusive_tail():

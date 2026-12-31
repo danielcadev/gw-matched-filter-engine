@@ -1,28 +1,13 @@
-// Two pinned slots per detector. rocFFT handles complete rows. Only the
+// Two pinned slots per detector. The FFT library handles complete rows. Only the
 // guarded hybrid path uses sparse FP64 inverse sums to recover the peaks.
 #include "peaks.hpp"
-#include <rocfft/rocfft.h>
 #include <algorithm>
 #include <cstring>
 #include <numeric>
 #include <stdexcept>
-#include <string>
 #include <type_traits>
 
 namespace {
-void check(hipError_t code) {
-    if (code != hipSuccess)
-        throw std::runtime_error(std::string("HIP: ") + hipGetErrorString(code));
-}
-void check(rocfft_status code) {
-    if (code != rocfft_status_success)
-        throw std::runtime_error("rocFFT status " + std::to_string(int(code)));
-}
-
-struct Runtime {
-    Runtime() { check(rocfft_setup()); }
-    ~Runtime() { rocfft_cleanup(); }
-};
 
 // Band widths can differ by orders of magnitude. Give every band its own
 // independently scheduled wave. Preserve v2's lane order within each sum.
@@ -62,7 +47,7 @@ __global__ void statistics(const Row *rows, const int *count, const C *partials,
             z = p.z;
         } else {
             C sum = sum_wave(v);
-            z = {__shfl(sum.x, 0, 32), __shfl(sum.y, 0, 32)};
+            z = {gpu::broadcast(sum.x), gpu::broadcast(sum.y)};
         }
         double c = 0.;
         if (lane < 8) {
@@ -71,7 +56,7 @@ __global__ void statistics(const Row *rows, const int *count, const C *partials,
             c = (r * r + s * s) / w;
         }
         for (int delta = 1; delta <= 4; delta *= 2)
-            c += __shfl_down(c, delta, 32);
+            c += gpu::down(c, delta);
         if (!lane) {
             c /= 14.;
             double rho = magnitude(z),
@@ -85,54 +70,10 @@ __global__ void statistics(const Row *rows, const int *count, const C *partials,
     }
 }
 
-struct Memory {
-    std::vector<void *> device, host;
-    template <class T> void allocate(T *&p, size_t n, const void *src = nullptr) {
-        check(hipMalloc(&p, n * sizeof(T)));
-        device.push_back(p);
-        if (src) check(hipMemcpy(p, src, n * sizeof(T), hipMemcpyHostToDevice));
-    }
-    template <class T> void pin(T *&p, size_t n) {
-        check(hipHostMalloc(&p, n * sizeof(T)));
-        host.push_back(p);
-    }
-    ~Memory() {
-        for (auto p : device)
-            (void)hipFree(p);
-        for (auto p : host)
-            (void)hipHostFree(p);
-    }
-};
-
-struct Transform {
-    rocfft_plan plan = nullptr;
-    rocfft_execution_info info = nullptr;
-
-    void init(Memory &mem, hipStream_t stream, rocfft_precision prec, int batch) {
-        const size_t length = N;
-        check(rocfft_plan_create(&plan, rocfft_placement_notinplace,
-                                 rocfft_transform_type_complex_inverse, prec, 1, &length, batch,
-                                 nullptr));
-        check(rocfft_execution_info_create(&info));
-        check(rocfft_execution_info_set_stream(info, stream));
-        size_t n;
-        check(rocfft_plan_get_work_buffer_size(plan, &n));
-        if (n) {
-            unsigned char *work;
-            mem.allocate(work, n);
-            check(rocfft_execution_info_set_work_buffer(info, work, n));
-        }
-    }
-    void run(void *in, void *out) { check(rocfft_execute(plan, &in, &out, info)); }
-    ~Transform() {
-        if (info) rocfft_execution_info_destroy(info);
-        if (plan) rocfft_plan_destroy(plan);
-    }
-};
-
 struct Slot {
-    hipStream_t stream = nullptr;
-    Transform fft32, fft64;
+    gpu::StreamOwner stream;
+    gpu::Transform<float> fft32;
+    gpu::Transform<double> fft64;
     C *input, *x, *qd, *zd, *sums;
     F32 *q, *z;
     int *cnt, *ticks, *overflow, *kept, *countsD, *keptD;
@@ -145,9 +86,8 @@ struct Slot {
     int base;
     bool live;
 
-    void init(Memory &mem, int rows, bool hybrid) {
-        check(hipStreamCreateWithFlags(&stream, hipStreamNonBlocking));
-        fft64.init(mem, stream, rocfft_precision_double, db);
+    void init(gpu::Memory &mem, int rows, bool hybrid) {
+        fft64.init(mem, stream.handle, db);
         mem.pin(input, M);
         mem.pin(report, 1);
         mem.pin(hits, rows * capacity);
@@ -168,7 +108,7 @@ struct Slot {
         std::iota(index.begin(), index.end(), 0);
         mem.allocate(overflow, rows, index.data());
         if (hybrid) {
-            fft32.init(mem, stream, rocfft_precision_single, rows);
+            fft32.init(mem, stream.handle, rows);
             mem.allocate(q, rows * N);
             mem.allocate(z, rows * N);
             mem.allocate(cnt, rows);
@@ -179,23 +119,18 @@ struct Slot {
         }
     }
     void checkpoint() {
-        check(hipGetLastError());
-        check(hipMemcpyAsync(report, st, sizeof(Info), hipMemcpyDeviceToHost, stream));
+        gpu::check_launch();
+        gpu::download(report, st, sizeof(Info), stream.handle);
     }
     void wait() {
-        check(hipStreamSynchronize(stream));
-        if (report->status.bad) throw std::runtime_error("Nonfinite HIP result or peak overflow");
+        gpu::wait(stream.handle);
+        if (report->status.bad) throw std::runtime_error("Nonfinite GPU result or peak overflow");
     }
-    ~Slot() {
-        if (stream) {
-            (void)hipStreamSynchronize(stream);
-            (void)hipStreamDestroy(stream);
-        }
-    }
+    ~Slot() { stream.drain(); }
 };
 
 struct Search {
-    Memory mem;
+    gpu::Memory mem;
     C *h, *roots;
     F32 *h32;
     int *cuts;
@@ -205,8 +140,6 @@ struct Search {
     Slot slots[2];
 
     explicit Search(const Input &a) : rows(a.rows), hybrid(a.hybrid) {
-        check(hipSetDevice(0));
-        static Runtime runtime;
         mem.allocate(h, rows * STRIDE, a.wave);
         mem.allocate(roots, N, a.roots);
         mem.allocate(cuts, rows * 8, a.cuts);
@@ -215,17 +148,17 @@ struct Search {
             slot.init(mem, rows, hybrid);
         if (hybrid) {
             mem.allocate(h32, rows * STRIDE);
-            auto s = slots[0].stream;
+            auto s = slots[0].stream.handle;
             cast_bank<<<(rows * STRIDE + 255) / 256, 256, 0, s>>>(h, h32, rows);
-            check(hipGetLastError());
-            check(hipStreamSynchronize(s));
+            gpu::check_launch();
+            gpu::wait(s);
         }
     }
 
     // Dense rows redo the whole inverse FFT in FP64. No queue is truncated.
     void dense(Slot &u, int count) {
-        auto s = u.stream;
-        check(hipMemsetAsync(u.countsD, 0, count * sizeof(int), s));
+        auto s = u.stream.handle;
+        gpu::clear(u.countsD, count * sizeof(int), s);
         for (int j = 0; j < count; j += db) {
             int n = std::min(db, count - j);
             dense_product<<<dim3(N / 256, db), 256, 0, s>>>(h, u.x, u.overflow + j, u.qd, n);
@@ -246,18 +179,18 @@ struct Search {
 
     template <class Row> void refine(Slot &u, Row *items, int *n, Peak *values) {
         int blocks = std::min(32768, rows * capacity * 8);
-        band_sums<<<blocks, 32, 0, u.stream>>>(items, n, h, u.x, roots, cuts, u.sums);
-        statistics<<<blocks / 8, 32, 0, u.stream>>>(items, n, u.sums, weights, values, u.out,
+        band_sums<<<blocks, 32, 0, u.stream.handle>>>(items, n, h, u.x, roots, cuts, u.sums);
+        statistics<<<blocks / 8, 32, 0, u.stream.handle>>>(items, n, u.sums, weights, values, u.out,
                                                     u.base, &u.st->status);
     }
 
     void submit(Slot &u, const Complex *data, int base, bool live) {
         u.base = base;
         u.live = live;
-        auto s = u.stream;
+        auto s = u.stream.handle;
         std::memcpy(u.input, data, M * sizeof(C));
-        check(hipMemcpyAsync(u.x, u.input, M * sizeof(C), hipMemcpyHostToDevice, s));
-        check(hipMemsetAsync(u.st, 0, sizeof(Info), s));
+        gpu::upload(u.x, u.input, M * sizeof(C), s);
+        gpu::clear(u.st, sizeof(Info), s);
         if (!hybrid) {
             dense(u, rows);
         } else {
@@ -265,7 +198,7 @@ struct Search {
             product32<<<grid, 256, 0, s>>>(h32, u.x, u.q);
             u.fft32.run(u.q, u.z);
             if (live) {
-                check(hipMemsetAsync(u.cnt, 0, rows * sizeof(int), s));
+                gpu::clear(u.cnt, rows * sizeof(int), s);
                 screen<<<grid, 256, 0, s>>>(u.z, u.cnt, u.ticks, u.st);
                 schedule<<<rows, cap, 0, s>>>(u.cnt, u.ticks, u.jobs, u.spans, u.overflow, u.st);
                 refine(u, u.jobs, &u.st->jobs, u.values);
@@ -288,9 +221,9 @@ struct Search {
             u.wait();
         }
         int n = u.report->status.n;
-        if (n < 0 || n > rows * capacity) throw std::runtime_error("Invalid HIP peak count");
+        if (n < 0 || n > rows * capacity) throw std::runtime_error("Invalid GPU peak count");
         if (n) {
-            check(hipMemcpyAsync(u.hits, u.out, n * sizeof(Hit), hipMemcpyDeviceToHost, u.stream));
+            gpu::download(u.hits, u.out, n * sizeof(Hit), u.stream.handle);
             u.wait();
             result.hits.insert(result.hits.end(), u.hits, u.hits + n);
         }
@@ -298,14 +231,12 @@ struct Search {
 };
 } // namespace
 
-bool hip_available() {
-    int count = 0;
-    return hipGetDeviceCount(&count) == hipSuccess && count > 0;
-}
+bool gpu_available() { return gpu::available(); }
 
 Output run_filter(const Input &a) {
     Output result;
     auto start = Clock::now();
+    gpu::select_device();
     Search search(a);
     result.plan = elapsed(start);
     start = Clock::now();

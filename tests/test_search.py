@@ -3,6 +3,7 @@ import importlib
 import json
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import h5py
 import numpy as np
@@ -176,7 +177,7 @@ def test_invalid_metadata_and_selection(pair):
         {"start": GPS, "duration": 16},
         {"duration": 1},
         {"precision": "fp32"},
-        {"backend": "cuda"},
+        {"backend": "unknown"},
         {"exclude": [(GPS + 8, GPS + 24)]},
     ):
         with pytest.raises(ValueError):
@@ -191,16 +192,34 @@ def test_invalid_metadata_and_selection(pair):
         search(h, l, bank, backend="cpu")
 
 
+def test_backend_selection(monkeypatch):
+    from gw_mf_engine.search import _backend
+
+    hip = SimpleNamespace(available=lambda: False)
+    cuda = SimpleNamespace(available=lambda: True)
+    monkeypatch.setitem(sys.modules, "gw_mf_engine._hip", hip)
+    monkeypatch.setitem(sys.modules, "gw_mf_engine._cuda", cuda)
+    assert _backend("auto") == _backend("cuda") == ("cuda", cuda)
+    assert _backend("cpu")[0] == "cpu"
+    with pytest.raises(RuntimeError, match="No accessible HIP"):
+        _backend("hip")
+    hip.available = lambda: True
+    assert _backend("auto") == ("hip", hip)
+    cuda.available = lambda: False
+    with pytest.raises(RuntimeError, match="No accessible CUDA"):
+        _backend("cuda")
+
+
 def test_tile_reassembly_and_auto(pair, monkeypatch):
     module = importlib.import_module("gw_mf_engine.search")
-    package = importlib.import_module("gw_mf_engine")
-    monkeypatch.delattr(package, "_hip", raising=False)
-    monkeypatch.setitem(sys.modules, "gw_mf_engine._hip", None)
+    for name in ("hip", "cuda"):
+        monkeypatch.setitem(sys.modules, f"gw_mf_engine._{name}", None)
     bank = np.exp(1j * np.arange(3)[:, None] * np.linspace(0, 4, BINS))
     full = search(*pair, bank)
     assert full.metadata["backend"] == "cpu"
-    with pytest.raises(RuntimeError, match="HIP extension"):
-        search(*pair, bank, backend="hip")
+    for name in ("hip", "cuda"):
+        with pytest.raises(RuntimeError, match=f"{name.upper()} extension"):
+            search(*pair, bank, backend=name)
     monkeypatch.setattr(module, "TILE", 2)
     tiled = search(*pair, bank, backend="cpu")
     for d in ("H1", "L1"):

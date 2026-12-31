@@ -54,27 +54,39 @@ print(result.candidates[:1])
 result.write("my-search", details=True)
 ```
 
-### Enable AMD GPU filtering
+### Enable GPU filtering
 
-With `hipcc`, rocFFT and the HIP runtime available, use the following installation command in the virtual environment. Replace `gfx1200` with your target architecture. The measured card was a Radeon RX 9060 XT.
+The [same kernels](src/gw_mf_engine/kernels/filter.cu) build with AMD HIP/rocFFT or NVIDIA CUDA/cuFFT. The [adapter](src/gw_mf_engine/kernels/gpu.hpp) handles streams, memory, FFT plans and 32-lane shuffles. CPU coincidence, clustering and FAR are shared. Select the backend at runtime with `--backend auto|cpu|hip|cuda` or the Python `backend` argument. `auto` tries HIP, then CUDA, then CPU. Explicit GPU requests fail if unavailable.
+
+For the tested AMD Radeon RX 9060 XT, expose ROCm and use the following commands. Replace `gfx1200` for other cards.
 
 ```bash
 python -m pip install '.[waveforms,test]' -Ccmake.define.GW_HIP=ON -Ccmake.define.GW_ARCH=gfx1200
-GW_MF_REQUIRE_GPU=1 python -m pytest -q -m 'gpu and not regression'
+GW_MF_GPU=hip python -m pytest -q -m 'gpu and not regression'
 ```
 
-For the hybrid GPU search, change the replay options to `--backend hip --precision hybrid --out gw190412-hip`. The `auto` backend selects HIP when available and otherwise uses CPU. FP64 is the default precision. Hybrid mode screens in FP32 and refines in FP64. Validate the screening margin against FP64 for each new data set and bank.
+For a visible NVIDIA GPU, use Python 3.12 with the pinned library versions, a CUDA toolkit with `nvcc` and cuFFT, and CMake 3.24 or newer for `native`. The last command verifies or downloads six GWOSC files and checks three timed CLI runs per hour against the frozen v2 results.
+
+```bash
+python -m pip install -c environment.lock '.[waveforms,test]' -Ccmake.define.GW_HIP=OFF -Ccmake.define.GW_CUDA=ON -Ccmake.define.CMAKE_CUDA_ARCHITECTURES=native
+GW_MF_GPU=cuda python -m pytest -q -m 'gpu and not regression'
+python benchmark_gpu.py cuda --fetch
+```
+
+For a single search, set `--backend hip` or `--backend cuda` and choose a new output directory. FP64 is the default. `--precision hybrid` screens in FP32 and refines in FP64. Validate the margin against FP64 on new inputs. See the [cloud and offline instructions](docs/quickstart.md#benchmark-and-verify-a-gpu).
+
+The [portability check](docs/performance.md#portable-gpu-validation) compares the shared source with the published package on AMD hardware. The CUDA build has passed compilation and linking. NVIDIA hardware measurements and numerical validation are pending.
 
 ## Package benchmarks
 
-Each case filters 225 frames per site against 1,000 templates. The table gives median process wall times over three fresh runs per implementation on a shared Ryzen 7 5700X and Radeon RX 9060 XT. **Speedups use the v2 replay from the same session.** The clock includes startup, local file reads, bank preparation, filtering, veto, coincidence, clustering, 400 time slides, FAR calculation and output. Downloads and builds are separate.
+These measurements refer to [the original package commit](https://github.com/danielcadev/gw-matched-filter-engine/tree/39cad6a). Each case filters 225 frames per site against 1,000 templates. The table gives median process wall times over three fresh runs per implementation on a shared Ryzen 7 5700X and Radeon RX 9060 XT. **Speedups use the v2 replay from the same session.** The clock includes startup, local file reads, bank preparation, filtering, veto, coincidence, clustering, 400 time slides, FAR calculation and output. Downloads and builds are separate.
 
 | Input hour | Archived v2 | v2 replay | Package, HIP hybrid | Speedup | Time saved |
 |---|---:|---:|---:|---:|---:|
 | GW150914, event masked | 11.53 s | 12.14 s | **10.18 s** | **1.19×** | 16.2% |
 | GW190412, event included | 12.15 s | 12.34 s | **9.71 s** | **1.27×** | 21.3% |
 
-Two changes account for the main gains. The [HIP kernel](src/gw_mf_engine/kernels/filter.hip) schedules the eight FP64 power bands independently and combines their sums in the original order. The [HDF5 reader](src/gw_mf_engine/strain.py) decompresses the chunks covering the requested interval and its context while hashing the complete input files. The GW150914 benchmark regenerates the bank from CSV. The GW190412 benchmark loads a precomputed NPY bank. The quickstart generates the same templates from CSV.
+Two changes account for the main gains. The [shared GPU kernel](src/gw_mf_engine/kernels/filter.cu) schedules the eight FP64 power bands independently and combines their sums in the original order. The [HDF5 reader](src/gw_mf_engine/strain.py) decompresses the chunks covering the requested interval and its context while hashing the complete input files. The GW150914 benchmark regenerates the bank from CSV. The GW190412 benchmark loads a precomputed NPY bank. The quickstart generates the same templates from CSV.
 
 **Validation.** All 28 tests passed on the reference host, including both hours on CPU and HIP at both precisions. Across the two hours, the package reproduced all 3,692,766 single-detector peak identities and veto decisions. All 1,773 foreground FARs per round matched v2 exactly across the raw and post-veto branches. These checks cover the stated inputs and tolerances.
 

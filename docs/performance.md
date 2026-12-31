@@ -158,3 +158,42 @@ differ in the last digits. GW190412 remained first after veto with template
 The network SNR was 18.14465556 and the reweighted rank was 17.82377382.
 The O1 event interval was masked in the reference experiment. These are
 regression replays of known inputs. No new discovery or blind test is claimed.
+
+## Portable GPU validation
+
+The AMD check used a fresh build of [the published package](https://github.com/danielcadev/gw-matched-filter-engine/tree/39cad6a)
+and the shared HIP/CUDA source on the same Ryzen 7 5700X and RX 9060 XT.
+Both used ROCm 7.2, the library versions above, logical CPUs 5 and 6, and the
+same two input hours and masks. For each build and hour we ran one warm-up
+process, then three timed processes with the order of the builds alternating
+by round and hour. The timer covers the installed hybrid CLI through exit,
+including detailed result files. Result comparison is outside the timer.
+The table shows **minimum / median / maximum** wall seconds. The difference
+uses the unrounded portable median minus the control median.
+
+| Hour | 39cad6a (s) | Portable HIP (s) | Difference (s) |
+| --- | ---: | ---: | ---: |
+| GW150914 | 9.913 / 9.993 / 9.999 | 9.936 / 9.979 / 10.087 | -0.013 |
+| GW190412 | 9.701 / 9.836 / 9.852 | 9.586 / 9.840 / 9.937 | +0.004 |
+
+These installations used precompiled Python bytecode, as in the published
+benchmark. We retained a separate series in which both installations ran
+without bytecode caches. Its median times for GW150914 and GW190412 were
+10.942 and 10.448 s for the control and 10.596 and 10.416 s for the port.
+[All individual runs](portable.csv) include one-minute system load and device
+memory use sampled on the shared host. The scan column uses the detector
+with the longer worker time. Small timing differences include host activity.
+
+The 26,308 bytes of gfx1200 device instructions were identical in both builds
+(SHA-256 of the device ELF `.text` section
+`62f314ea05f075bfef4727adf6636477a0cce449f04075bc61c8d1e7f7100bb6`).
+All 29 tests passed, including eight CPU and HIP replays covering both
+precisions. In each timing series the six portable runs matched all 5,319
+foreground FARs and lost zero peaks. All saved peak and coincidence arrays, foreground tables and
+401 shift rows agreed with the control. GW190412 remained first after veto.
+
+A separate CUDA 13.5 build linked cuFFT and contained device code for
+`sm_75`, `sm_80`, `sm_89` and `sm_90`. A combined wheel also loaded both
+extensions on the AMD host. NVIDIA execution, timings and parity remain
+unverified. Use the [GPU benchmark](quickstart.md#benchmark-and-verify-a-gpu)
+on the target machine.

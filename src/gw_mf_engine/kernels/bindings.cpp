@@ -43,9 +43,9 @@ static py::tuple scan(Array<Complex> wave, Array<Complex> x, Array<Complex> root
                           close);
 }
 
-#ifdef GW_HIP
-PYBIND11_MODULE(_hip, m) {
-    m.def("available", hip_available);
+#ifdef GW_GPU_MODULE
+PYBIND11_MODULE(GW_GPU_MODULE, m) {
+    m.def("available", gpu_available);
     m.def("scan", scan);
 }
 #else

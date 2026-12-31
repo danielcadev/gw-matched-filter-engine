@@ -11,7 +11,7 @@ Use [GitHub issues](https://github.com/danielcadev/gw-matched-filter-engine/issu
 Include a small reproducer, expected and observed behavior, Python and library
 versions, backend and precision. For a scientific discrepancy include the input
 hashes, bank row, scored GPS range and the first differing tick or slide.
-For HIP problems include the device architecture and ROCm version. Remove
+For GPU problems include the architecture and ROCm or CUDA version. Remove
 private paths and credentials. Link to public data instead of uploading strain.
 
 ## Develop and test
@@ -26,11 +26,12 @@ python -m pip install '.[test,waveforms]' -Ccmake.define.GW_HIP=OFF
 python -m pytest -q -m 'not gpu and not regression'
 ```
 
-Reinstall after source changes, including native edits. To test HIP, use
-the build flags in the quickstart and run
-`GW_MF_REQUIRE_GPU=1 python -m pytest -q -m 'gpu and not regression'`.
-Full regression instructions are in the quickstart. Tests use local fixtures
-and never download data during collection.
+Reinstall after source changes, including native edits. The CPU workflow runs
+offline tests on pushes and pull requests. Pushes to `main` and manual runs
+also fetch the six checksummed GWOSC files for the CPU regressions.
+Use the [GPU instructions](docs/quickstart.md#benchmark-and-verify-a-gpu)
+to check HIP or CUDA. Require the vendor with `GW_MF_GPU=hip` or
+`GW_MF_GPU=cuda`. Test collection never downloads data.
 
 ## Propose a change
 

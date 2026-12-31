@@ -1,8 +1,6 @@
-
-// HIP peak selection on the v2 time grid. One tile contains at most 1024 rows.
+// GPU peak selection on the v2 time grid. One tile contains at most 1024 rows.
 #pragma once
-#include "search.hpp"
-#include <hip/hip_runtime.h>
+#include "gpu.hpp"
 
 struct C {
     double x, y;
@@ -97,8 +95,8 @@ __global__ void suppress(const C *z, Candidate *candidates, const int *cnt, int 
             }
         }
         for (int a = 16; a; a /= 2) {
-            double y = __shfl_xor(best, a, 32);
-            int t = __shfl_xor(at, a, 32);
+            double y = gpu::exchange(best, a);
+            int t = gpu::exchange(at, a);
             if (y > best || (y == best && t > at)) {
                 best = y;
                 at = t;
@@ -234,8 +232,8 @@ __global__ void schedule(const int *cnt, const int *ticks, Job *jobs, Span *span
 }
 __device__ inline C sum_wave(C v) {
     for (int s = 16; s; s /= 2) {
-        v.x += __shfl_down(v.x, s, 32);
-        v.y += __shfl_down(v.y, s, 32);
+        v.x += gpu::down(v.x, s);
+        v.y += gpu::down(v.y, s);
     }
     return v;
 }
@@ -282,8 +280,8 @@ __global__ void choose(const Job *jobs, const Span *spans, const Peak *data, int
         double best = val[idx];
         int q = at[idx];
         for (int j = 16; j; j /= 2) {
-            double v = __shfl_xor(best, j, 32);
-            int b = __shfl_xor(q, j, 32);
+            double v = gpu::exchange(best, j);
+            int b = gpu::exchange(q, j);
             if (v > best || (v == best && b > q)) {
                 best = v;
                 q = b;

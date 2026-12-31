@@ -9,6 +9,7 @@ find_path(FFTW_INCLUDE fftw3.h REQUIRED)
 find_library(FFTW_DOUBLE fftw3 REQUIRED)
 find_library(FFTW_FLOAT fftw3f REQUIRED)
 set(k src/gw_mf_engine/kernels)
+set(filter ${CMAKE_CURRENT_SOURCE_DIR}/${k}/filter.cu)
 
 pybind11_add_module(_cpu NO_EXTRAS ${k}/bindings.cpp ${k}/cpu.cpp ${k}/coincidence.cpp)
 target_compile_options(_cpu PRIVATE -ffp-contract=off)
@@ -34,14 +35,27 @@ if(NOT GW_HIP STREQUAL "OFF")
         endif()
         set(obj ${CMAKE_CURRENT_BINARY_DIR}/filter.hip.o)
         add_custom_command(OUTPUT ${obj}
-            COMMAND ${HIPCC} ${target_flag} -std=c++17 -O3 -fPIC -ffp-contract=off
-                -c ${CMAKE_CURRENT_SOURCE_DIR}/${k}/filter.hip -o ${obj}
-            DEPENDS ${k}/filter.hip ${k}/search.hpp ${k}/peaks.hpp VERBATIM)
+            COMMAND ${HIPCC} -x hip ${target_flag} -std=c++17 -O3 -fPIC -ffp-contract=off
+                -c ${filter} -o ${obj}
+            DEPENDS ${filter} ${k}/search.hpp ${k}/peaks.hpp ${k}/gpu.hpp VERBATIM)
         pybind11_add_module(_hip NO_EXTRAS ${k}/bindings.cpp ${obj})
-        target_compile_definitions(_hip PRIVATE GW_HIP)
+        target_compile_definitions(_hip PRIVATE GW_GPU_MODULE=_hip)
         target_link_libraries(_hip PRIVATE ${ROCFFT} ${HIP_RUNTIME})
         install(TARGETS _hip DESTINATION gw_mf_engine)
     elseif(GW_HIP STREQUAL "ON")
         message(FATAL_ERROR "HIP requires hipcc, rocFFT and the HIP runtime. Check ROCM_PATH.")
     endif()
+endif()
+
+option(GW_CUDA "Build the NVIDIA backend with nvcc and cuFFT" OFF)
+if(GW_CUDA)
+    enable_language(CUDA)
+    find_package(CUDAToolkit REQUIRED)
+    pybind11_add_module(_cuda NO_EXTRAS ${k}/bindings.cpp ${filter})
+    set_target_properties(_cuda PROPERTIES CUDA_STANDARD 17 CUDA_STANDARD_REQUIRED ON
+                          CUDA_RUNTIME_LIBRARY Shared)
+    target_compile_definitions(_cuda PRIVATE GW_GPU_MODULE=_cuda)
+    target_compile_options(_cuda PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:--fmad=false>)
+    target_link_libraries(_cuda PRIVATE CUDA::cufft)
+    install(TARGETS _cuda DESTINATION gw_mf_engine)
 endif()

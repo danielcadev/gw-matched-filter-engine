@@ -30,8 +30,30 @@ libraries and the process has GPU access.
 
 ```bash
 python -m pip install '.[waveforms,test]' -Ccmake.define.GW_HIP=ON -Ccmake.define.GW_ARCH=gfx1200
-GW_MF_REQUIRE_GPU=1 python -m pytest -q -m 'gpu and not regression'
+GW_MF_GPU=hip python -m pytest -q -m 'gpu and not regression'
 ```
+
+### NVIDIA CUDA
+
+CUDA is opt-in. Install the CUDA toolkit with `nvcc`, cuFFT and a compatible
+host compiler. Make the shared libraries visible to the loader. For cloud
+or Colab, use a Linux GPU runtime and run shell commands in one terminal
+or one `%%bash` cell from the source root with the virtual environment active.
+The CPU extension always builds, so the FFTW headers are required here too.
+For the reference environment use Python 3.12 and the constraints below.
+
+```bash
+python -m pip install -c environment.lock '.[waveforms,test]' \
+  -Ccmake.define.GW_HIP=OFF -Ccmake.define.GW_CUDA=ON \
+  -Ccmake.define.CMAKE_CUDA_ARCHITECTURES=native
+GW_MF_GPU=cuda python -m pytest -q -m 'gpu and not regression'
+```
+
+[CMake's `native` setting](https://cmake.org/cmake/help/latest/prop_tgt/CUDA_ARCHITECTURES.html)
+requires CMake 3.24+ and a visible device. For a build without a GPU, specify
+the compute capability instead, such as `75` for a T4 or `80` for an A100.
+To include both GPU extensions, enable `GW_HIP=ON` and `GW_CUDA=ON` in the
+same build. `GW_ARCH` applies only to HIP. Each extension loads independently.
 
 ## Search your data
 
@@ -58,10 +80,11 @@ rates are 4096 and 16384 Hz. No resampling or gap filling takes place.
   `[A, B)` from all statistics. `--exclude-background A B` removes them only
   from noise estimation and time slides. Both options are repeatable.
   At least one complete joint background center is required.
-- `auto` tries HIP first, then CPU if HIP is unavailable. Explicit `hip`
-  requires a working GPU. Errors during a search propagate to the caller.
+- `auto` tries HIP, CUDA and CPU in that order. Explicit `hip` and `cuda`
+  require the matching extension and a visible device. Errors during a
+  search propagate to the caller. The summary records the selected backend.
   `fp64` is the default. `hybrid` screens at SNR 3.99 in FP32. CPU refines
-  admitted rows and HIP refines guarded samples, with a dense FP64 fallback.
+  admitted rows. Both GPUs refine guarded samples with a dense FP64 fallback.
   On CPU, rows with many peaks can make hybrid slower than FP64. The
   safety margin is empirical. Recheck new inputs against FP64.
 
@@ -132,7 +155,8 @@ gw-mf-engine search \
   --backend hip --precision hybrid --details --out gw190412-run
 ```
 
-For CPU use `--backend cpu --precision fp64`. The leading vetoed coincidence
+For CUDA use `--backend cuda`. For CPU use `--backend cpu --precision fp64`.
+The leading post-veto coincidence
 has template 658, network SNR 18.1447 and FAR 0.06437576 per day. The raw
 and reweighted scores differ. Changing the span changes both PSD and FAR.
 
@@ -146,6 +170,37 @@ equal or higher rank in the same branch. FAR per day is
 minimum reportable FAR. Reused detector data make slides correlated. Do
 not interpret this statistic as an astrophysical probability.
 
+## Benchmark and verify a GPU
+
+Use `cuda` for NVIDIA or `hip` for AMD. Run from the source root after
+installing both Python extras. The command below uses the installed CLI.
+
+```bash
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python benchmark_gpu.py cuda --fetch
+```
+
+`--fetch` uses `curl` for missing files and checks SHA-256 on all six files.
+For an offline run, set `GW_MF_DATA` to a directory containing `hour/H1.h5`,
+`hour/L1.h5` and `phase5_5/{H1,L1}-{early,late}.h5`. The source root is
+the default. With those files present, `--fetch` verifies them locally.
+The benchmark never substitutes CPU or a different GPU for the named backend.
+
+Each of the three repetitions starts a fresh hybrid CLI process. Wall time
+includes I/O, both detectors, all 1,000 templates, veto, 400 nonzero shifts,
+clustering, FAR and detailed output. The GW150914 run masks the event and
+builds its bank from CSV. GW190412 remains in the foreground and uses the
+same bank saved as NPY before timing. Downloads, builds, NPY preparation,
+verification and temporary file cleanup are outside the timer.
+
+Each run must reproduce v2 input hashes, all ordered peak IDs and veto bits,
+all coincidence IDs and both branches' exact tails and FARs. The two hours
+contain 3,692,766 peaks and 1,773 foreground FARs per repetition. GW190412
+must rank first after veto with template 658 and network SNR 18.1447.
+Any mismatch stops the benchmark. Keep Python assertions enabled. A different
+preprocessing stack can change the hashes even before the GPU runs.
+Use the [full suite](#test-the-installation) to exercise both precisions.
+
 ## Test the installation
 
 ```bash
@@ -157,12 +212,13 @@ For the full suite add `hour/H1.h5` and `hour/L1.h5` from `data/hour.json`.
 The existing `python fetch.py controls` also fetches four other historical
 controls. An existing `hour/bank.npy` is used if present. Otherwise the
 tests generate the bank from the supplied CSV. With all six strain files,
-a working HIP build and both extras installed, run
+a working HIP or CUDA build and both extras installed, run
 
 ```bash
 GW_MF_DATA=. GW_MF_REQUIRE_GPU=1 python -m pytest -q
 ```
 
+Set `GW_MF_GPU=hip` or `GW_MF_GPU=cuda` to require a specific vendor.
 If the original v2 binary outputs are available, also set `GW_MF_V2_RESULTS`
 to the directory containing `150914-1-v2` and `190412-1-v2`. This adds
 pointwise numerical checks to the public fingerprints. All tests run
