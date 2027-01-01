@@ -76,7 +76,8 @@ void match(const std::vector<Single> &h, const std::vector<Single> &l, const boo
     }
 }
 
-std::vector<Pair> cluster(const std::vector<Groups> &parts, int i, int seconds, bool veto) {
+std::vector<Pair> collect(const std::vector<Groups> &parts, int i, int seconds, bool veto,
+                          bool cluster) {
     std::vector<Pair> pairs, kept;
     size_t count = 0;
     for (auto &p : parts)
@@ -88,6 +89,7 @@ std::vector<Pair> cluster(const std::vector<Groups> &parts, int i, int seconds, 
             double score = veto ? m.weighted : m.raw;
             if (score > 0.) pairs.push_back({i - slides, m.k, m.h, m.l, score, m.ih, m.il});
         }
+    if (!cluster) return pairs; // Ranking must see every template before suppression.
     std::sort(pairs.begin(), pairs.end(), [](const Pair &a, const Pair &b) {
         if (a.rank != b.rank) return a.rank > b.rank;
         if (a.k != b.k) return a.k < b.k;
@@ -107,7 +109,7 @@ std::vector<Pair> cluster(const std::vector<Groups> &parts, int i, int seconds, 
 } // namespace
 
 Matches coincidences(const Hit *hp, int nh, const Hit *lp, int nl, int rows, const bool *live,
-                     const bool *noise, int seconds, int window) {
+                     const bool *noise, int seconds, int window, bool cluster) {
     auto h = group(hp, nh, rows, seconds), l = group(lp, nl, rows, seconds);
     std::vector<Groups> parts(2);
 #pragma omp parallel for num_threads(2) schedule(static)
@@ -127,8 +129,8 @@ Matches coincidences(const Hit *hp, int nh, const Hit *lp, int nl, int rows, con
     std::array<Matches, offsets> groups;
 #pragma omp parallel for num_threads(2) schedule(dynamic, 4)
     for (int i = 0; i < offsets; ++i) {
-        groups[i].raw = cluster(parts, i, seconds, false);
-        groups[i].veto = cluster(parts, i, seconds, true);
+        groups[i].raw = collect(parts, i, seconds, false, cluster);
+        groups[i].veto = collect(parts, i, seconds, true, cluster);
     }
     Matches out;
     for (auto &g : groups) {

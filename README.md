@@ -1,25 +1,36 @@
 # GW matched-filter engine
 
-[![Zenodo DOI for all versions](https://zenodo.org/badge/DOI/10.5281/zenodo.25794930.svg)](https://doi.org/10.5281/zenodo.25794930)
+[![PyPI version](https://img.shields.io/pypi/v/gw-mf-engine.svg)](https://pypi.org/project/gw-mf-engine/) [![Zenodo DOI for all versions](https://zenodo.org/badge/DOI/10.5281/zenodo.25794930.svg)](https://doi.org/10.5281/zenodo.25794930)
 
-`gw-mf-engine` searches for short gravitational-wave signals in GWOSC strain from two or more interferometers. Its Python API and command line require a peak from the same template at every selected site. Each candidate includes detector and network signal-to-noise ratios (SNRs), reduced χ² consistency tests, arrival times, pairwise delays and an empirical false-alarm rate (FAR).
+```bash
+pip install gw-mf-engine
+gw-mf-engine search --help
+```
+
+For the prebuilt CPU wheel on [PyPI](https://pypi.org/project/gw-mf-engine/#files), use CPython 3.12 on Linux x86-64. It bundles FFTW and OpenMP. For mass tables, run `pip install 'gw-mf-engine[waveforms]'`. Other Python versions may require a [source build](docs/quickstart.md#install-from-source). [HIP and CUDA](#enable-gpu-filtering) require a source build.
+
+For exact v2 regressions, use Python 3.12. See the [Python 3.11 preprocessing limitation](docs/quickstart.md#test-the-installation).
+
+`gw-mf-engine` searches for short gravitational-wave signals in GWOSC strain from two or more interferometers. By default, the same template must produce a peak at every selected site. Each candidate includes detector and network signal-to-noise ratios (SNRs), reduced χ² consistency tests, arrival times, pairwise delays and an empirical false-alarm rate (FAR).
+
+**Version 2.2.0 is available from this source tree.** The [2.1.0 wheel on PyPI](https://pypi.org/project/gw-mf-engine/2.1.0/) supports the basic search. Install from source for [combined HL and HLV coincidences](docs/quickstart.md#combine-hl-doubles-and-hlv-triples), [PyCBC HDF5 interchange](docs/quickstart.md#pycbc-hdf5-interchange), [streaming banks](docs/quickstart.md#stream-a-large-bank) and [Slurm sharding](docs/hpc.md).
 
 **Four GPUs, zero missed peaks.** The same hybrid search ranked GW190412 first after veto on the Radeon RX 9060 XT, Tesla T4, NVIDIA L4 and A100 40 GB. Each GPU reproduced **5,319/5,319 foreground FARs** from v2 across two benchmark hours and three repetitions.
 
 [Quickstart](#quickstart) · [Python API and file formats](docs/quickstart.md) · [Package benchmarks](#package-benchmarks) · [Validation](docs/performance.md#numerical-contract) · [Contributing](CONTRIBUTING.md)
 
-The installable source on `main` is **`2.1.0.dev0`**. The [archived v2 study](#archived-v2-study) and its [version DOI](#cite-v2) describe the earlier benchmark implementation. Use the Git commit ID to identify the package code in a new analysis.
+Record the installed package version or source commit when reporting a search. The [archived v2 study](#archived-v2-study) and its [version DOI](#cite-v2) describe the earlier benchmark implementation.
 
 ## Quickstart
 
-On Linux, install Python 3.11 or newer, a C++17 compiler and the FFTW development files for both double and single precision (`fftw3` and `fftw3f`). OpenMP is optional. This CPU build includes LALSuite for mass tables and pytest for the offline checks.
+To test the 2.2.0 CPU code, use Python 3.12, a C++17 compiler and the FFTW development files for both precisions. The following commands install this checkout with waveform generation and the test suite.
 
 ```bash
 git clone https://github.com/danielcadev/gw-matched-filter-engine.git
 cd gw-matched-filter-engine
-python -m venv .venv
+python3.12 -m venv .venv
 source .venv/bin/activate
-python -m pip install '.[waveforms,test]' -Ccmake.define.GW_HIP=OFF
+python -m pip install '.[waveforms,test]' -Ccmake.define.GW_HIP=OFF -Ccmake.define.GW_CUDA=OFF
 gw-mf-engine search --help
 python -m pytest -q -m 'not gpu and not regression'
 ```
@@ -61,11 +72,33 @@ gw-mf-engine search --h1 H1.h5 --l1 L1.h5 --v1 V1.h5 --bank templates.npy \
   --backend cpu --out hlv-search
 ```
 
-The [network search](docs/quickstart.md#search-a-detector-network) checks the light-travel limit for every pair. H1 and L1 alone retain the archived 12-tick window. The multi-site tests use synthetic injections. The real-hour GPU measurements below cover H1 and L1.
+The [network search](docs/quickstart.md#search-a-detector-network) checks the light-travel limit for every pair. H1 and L1 alone retain the archived 12-tick window. In a [three-detector replay of GW170814](docs/quickstart.md#replay-gw170814-with-virgo), the event ranked first after the veto with a network SNR of **16.8277**. The GPU benchmarks below cover H1 and L1.
+
+The 2.2.0 source build also accepts `--coincidence combined` or Python
+`coincidence="combined"` with H1, L1 and V1. On jointly valid data this keeps
+HL doubles when Virgo has no compatible trigger. The [combined search](docs/quickstart.md#combine-hl-doubles-and-hlv-triples)
+uses each subnetwork’s own time slides, adjusts the FAR for two searches
+and keeps one winner per 250 ms H1 clustering radius. The default remains
+`strict`.
+
+### Stream or distribute a bank
+
+```bash
+gw-mf-engine search --h1 H1.h5 --l1 L1.h5 --bank bank.hdf \
+  --backend cpu --bank-chunk-size 256 --pycbc-hdf --out streamed
+```
+
+For a distributed search, assign each task a zero-based `--shard k/N` or let
+Slurm supply the ranks. Run `gw-mf-engine merge-shards` once on all the
+worker directories. It restores global template order before clustering and
+estimating FAR. In CPU checks, eight shards reproduced all 3,692,766 peaks
+and 1,773 foreground FARs across the two reference hours. See the
+[HIP and CUDA launch templates](docs/hpc.md). Multi-GPU throughput remains
+unmeasured.
 
 ### Enable GPU filtering
 
-The [same kernels](src/gw_mf_engine/kernels/filter.cu) build with AMD HIP/rocFFT or NVIDIA CUDA/cuFFT. The [adapter](src/gw_mf_engine/kernels/gpu.hpp) handles streams, memory, FFT plans and 32-lane shuffles. CPU coincidence, clustering and FAR are shared. Select the backend at runtime with `--backend auto|cpu|hip|cuda` or the Python `backend` argument. `auto` tries HIP, then CUDA, then CPU. Explicit GPU requests fail if unavailable.
+Start in a source checkout with a fresh environment, a C++17 compiler and the FFTW development files for both precisions. The [same kernels](src/gw_mf_engine/kernels/filter.cu) build with AMD HIP/rocFFT or NVIDIA CUDA/cuFFT. The [adapter](src/gw_mf_engine/kernels/gpu.hpp) handles streams, memory, FFT plans and 32-lane shuffles. CPU coincidence, clustering and FAR are shared. Select the backend at runtime with `--backend auto|cpu|hip|cuda` or the Python `backend` argument. `auto` tries HIP, then CUDA, then CPU. Explicit GPU requests fail if unavailable.
 
 For the tested AMD Radeon RX 9060 XT, expose ROCm and use the following commands. Replace `gfx1200` for other cards.
 

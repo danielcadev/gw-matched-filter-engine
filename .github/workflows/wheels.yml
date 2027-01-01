@@ -1,0 +1,50 @@
+name: CPU wheels
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v[0-9]*']
+
+permissions:
+  contents: read
+
+jobs:
+  manylinux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    # PyPA manylinux_2_28 x86-64, 2026.12.31-1
+    container: quay.io/pypa/manylinux_2_28_x86_64@sha256:25f75f7332e4b98ba5076ee23a4214d7e4234a558dd926fc547dac0b6f7400be
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: "2"
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build one sdist and three CPU wheels
+        shell: bash
+        run: |
+          /opt/python/cp312-cp312/bin/python -m venv /tmp/builder
+          /tmp/builder/bin/python -m pip install build twine
+          /tmp/builder/bin/python -m build --sdist
+          bash tools/build_wheels.sh dist/*.tar.gz /opt/python/{cp311-cp311,cp312-cp312,cp313-cp313}/bin/python
+          /tmp/builder/bin/twine check --strict dist/*
+      - name: Install each local wheel and run the offline CPU suite
+        shell: bash
+        run: |
+          for abi in cp311 cp312 cp313; do
+            envdir=/tmp/test-$abi
+            "/opt/python/$abi-$abi/bin/python" -m venv "$envdir"
+            wheel=(dist/*-"$abi"-"$abi"-manylinux*.whl)
+            "$envdir/bin/python" -m pip install --only-binary=:all: "${wheel[0]}[waveforms,test]"
+            "$envdir/bin/python" -m pip check
+            "$envdir/bin/gw-mf-engine" search --help
+            "$envdir/bin/python" -m pytest -q -m 'not gpu and not regression'
+          done
+          (cd dist && sha256sum -- *.whl *.tar.gz > SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cpu-manylinux-x86_64
+          path: dist/
+          if-no-files-found: error

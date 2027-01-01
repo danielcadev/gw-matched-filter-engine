@@ -14,9 +14,10 @@ template <typename T> static py::array_t<T> owned(std::vector<T> &&values) {
     return py::array_t<T>(data->size(), data->data(), owner);
 }
 
-static py::tuple scan(Array<Complex> wave, Array<Complex> x, Array<Complex> roots, Array<int> cuts,
-                      Array<double> weights, Array<int> base, Array<bool> live, bool hybrid) {
-    if (wave.ndim() != 2 || wave.shape(1) != STRIDE || wave.shape(0) < 1 ||
+static py::tuple filter(BankStream *stream, Array<Complex> wave, Array<Complex> x,
+                        Array<Complex> roots, Array<int> cuts, Array<double> weights,
+                        Array<int> base, Array<bool> live, bool hybrid) {
+    if (wave.ndim() != 2 || wave.shape(1) != STRIDE || (!stream && !wave.shape(0)) ||
         wave.shape(0) > tile_size || x.ndim() != 2 || x.shape(1) != M || x.shape(0) < 1 ||
         x.shape(0) > std::numeric_limits<int>::max() / N || roots.size() != N ||
         cuts.size() != wave.shape(0) * 8 || weights.size() != cuts.size() ||
@@ -37,15 +38,33 @@ static py::tuple scan(Array<Complex> wave, Array<Complex> x, Array<Complex> root
     auto start = Clock::now();
     {
         py::gil_scoped_release release;
-        result = run_filter(data);
+        result = stream ? stream->step(data) : run_filter(data);
     }
     double close = elapsed(start) - result.plan - result.warm - result.scan;
     return py::make_tuple(owned(std::move(result.hits)), result.plan, result.warm, result.scan,
                           close);
 }
 
+static py::tuple scan(Array<Complex> wave, Array<Complex> x, Array<Complex> roots, Array<int> cuts,
+                      Array<double> weights, Array<int> base, Array<bool> live, bool hybrid) {
+    return filter(nullptr, wave, x, roots, cuts, weights, base, live, hybrid);
+}
+
 #ifdef GW_GPU_MODULE
 PYBIND11_MODULE(GW_GPU_MODULE, m) {
+    py::class_<BankStream>(m, "BankStream")
+        .def(py::init(&make_bank_stream))
+        .def("step", [](BankStream &stream, py::object block, Array<Complex> x, Array<Complex> roots,
+                        Array<int> base, Array<bool> live, bool hybrid) {
+            Array<Complex> wave(py::array::ShapeContainer{0, STRIDE});
+            Array<int> cuts;
+            Array<double> weights;
+            if (!block.is_none()) {
+                using Block = std::tuple<Array<Complex>, Array<int>, Array<double>>;
+                std::tie(wave, cuts, weights) = block.cast<Block>();
+            }
+            return filter(&stream, wave, x, roots, cuts, weights, base, live, hybrid);
+        });
     m.def("available", gpu_available);
     m.def("scan", scan);
 }
@@ -67,7 +86,8 @@ PYBIND11_MODULE(_cpu, m) {
     PYBIND11_NUMPY_DTYPE(Pair, shift, k, h, l, rank, h_index, l_index);
     m.def("scan", scan);
     m.def("coincidences",
-          [](Array<Hit> h, Array<Hit> l, int k, Array<bool> live, Array<bool> noise, int window) {
+          [](Array<Hit> h, Array<Hit> l, int k, Array<bool> live, Array<bool> noise,
+             int window, bool cluster) {
               check_masks(k, live, noise);
               if (window < 0 || window >= 512) throw py::value_error("Invalid coincidence window");
               int nh = hit_count(h), nl = hit_count(l);
@@ -75,11 +95,11 @@ PYBIND11_MODULE(_cpu, m) {
               {
                   py::gil_scoped_release release;
                   pairs = coincidences(h.data(), nh, l.data(), nl, k, live.data(), noise.data(),
-                                       int(live.size()), window);
+                                       int(live.size()), window, cluster);
               }
               return py::make_tuple(owned(std::move(pairs.raw)), owned(std::move(pairs.veto)));
           }, py::arg("h"), py::arg("l"), py::arg("k"), py::arg("live"), py::arg("noise"),
-          py::arg("window") = 12);
+          py::arg("window") = 12, py::arg("cluster") = true);
     m.def("network_indices",
           [](const std::vector<Array<Hit>> &peaks, int k, Array<bool> live, Array<bool> noise,
              Array<int> windows) {

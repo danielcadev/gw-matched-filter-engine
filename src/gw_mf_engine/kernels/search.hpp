@@ -3,6 +3,7 @@
 #include <chrono>
 #include <complex>
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 constexpr int N = 32768, LO = 960, M = 13441, STRIDE = 13448;
@@ -39,13 +40,20 @@ inline double elapsed(Clock::time_point start) {
     return std::chrono::duration<double>(Clock::now() - start).count();
 }
 
+// A step consumes the previously staged bank. A zero-row input drains it.
+struct BankStream {
+    virtual ~BankStream() = default;
+    virtual Output step(const Input &next) = 0;
+};
+
+std::unique_ptr<BankStream> make_bank_stream();
 Output run_filter(const Input &data);
 bool gpu_available();
 struct Matches {
     std::vector<Pair> raw, veto;
 };
 Matches coincidences(const Hit *h, int nh, const Hit *l, int nl, int k, const bool *live,
-                     const bool *noise, int seconds, int window);
+                     const bool *noise, int seconds, int window, bool cluster);
 std::vector<int> network_indices(const std::vector<const Hit *> &peaks, const std::vector<int> &sizes,
                                  int rows, const bool *live, const bool *noise, int seconds,
                                  const int *windows);

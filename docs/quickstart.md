@@ -1,9 +1,24 @@
 # Getting started with gw-mf-engine
 
+[![PyPI version](https://img.shields.io/pypi/v/gw-mf-engine.svg)](https://pypi.org/project/gw-mf-engine/) [![Zenodo DOI for all versions](https://zenodo.org/badge/DOI/10.5281/zenodo.25794930.svg)](https://doi.org/10.5281/zenodo.25794930)
+
+```bash
+pip install gw-mf-engine
+gw-mf-engine search --help
+```
+
+For a CPU installation without a compiler, use CPython 3.12 on Linux x86-64
+in a virtual environment. The [2.1.0 wheel](https://pypi.org/project/gw-mf-engine/2.1.0/#files)
+includes FFTW and the OpenMP runtime. The base package accepts precomputed
+spectra. For mass and spin tables, run `pip install 'gw-mf-engine[waveforms]'`.
+If pip cannot find a matching wheel, it builds from source and needs the
+tools below. GPU backends also require a source build.
+
 Search open strain from two or more detectors for coincident, short gravitational-wave
 signals. The command and Python API run the same offline analysis. Start
 with CPU FP64 when checking a new bank. The experimental false-alarm rate
 (FAR) describes this specific search, its selected background and its cuts.
+With the CPU wheel installed, go straight to [Search your data](#search-your-data).
 
 ## Install from source
 
@@ -113,7 +128,7 @@ K1, G1, I1 and T1 locations use [LALSuite detector vertices](https://lscsoft.doc
 For a new code such as X1, provide its Earth-centred, Earth-fixed position
 in metres with `--position X1 X Y Z` or `positions={"X1": (x, y, z)}`.
 
-The search requires a peak from the same template at **every** site.
+The default `strict` search requires a peak from the same template at **every** site.
 It tests every pair against the straight-line distance between vertices
 divided by 299,792,458 m/s. The largest accepted lag on the 1,024 Hz grid
 is the floor of this time in ticks. For H1, L1 and V1 the limits are
@@ -129,15 +144,87 @@ live masks. This same intersection gives the exposure. There is no wrap.
 The two branches cluster independently within 256 ticks of the first
 site's arrival, using the quadrature sum of SNRs or of reweighted SNRs.
 The latter requires reduced χ² ≤ 3 at every site. A missing site removes
-the frame from the whole network. Run a smaller network separately to
-study a subset. Each selection has its own background and FAR.
+the frame from the whole network. Each selection has its own
+background and FAR.
+
+### Combine HL doubles and HLV triples
+
+In the 2.2.0 source build, add `--coincidence combined` to the H1, L1 and
+V1 search. The default remains `strict`. Both modes use frames valid at
+all three sites. The combined search can keep an H1/L1 double when Virgo
+has no compatible peak or fails the veto. To study Virgo outages, run an
+H1/L1 search on those intervals separately.
+
+```bash
+gw-mf-engine search --h1 H1.h5 --l1 L1.h5 --v1 V1.h5 \
+  --bank templates.npy --backend cpu --coincidence combined --out joint
+```
+
+```python
+result = search("H1.h5", "L1.h5", "templates.npy", v1="V1.h5",
+                backend="cpu", coincidence="combined")
+for row in result.candidates[:5]:
+    print(row["subnetwork"], row["network_snr"], row["far_per_day"])
+```
+
+The engine filters each site once. It forms and clusters HL and HLV
+independently with the windows above. In each raw or veto stream, the local
+rate is `f = (1 + tail) × 86400 / T` per day. The tail counts equal or
+louder slide scores for that specific subnetwork and branch. Its exposure
+`T` is in seconds. The two streams have different exposures and correlated
+backgrounds.
+
+The reported combined rate is `F = 2 × max(f, 86400 / min(T_HL, T_HLV))`.
+The common floor avoids favoring the longer background at zero tail.
+Each search receives half of the requested false-alarm budget. This
+conservative trials adjustment can discard a double close to a FAR cut.
+The rate estimates the search background with finite slides. It does
+not measure the exact rate after cross-network clustering.
+
+Within each branch the engine ranks by `1 / F` in days, then keeps at most
+one winner within 256 H1 ticks. Equal rates favor HLV, then the higher
+local score within a subnetwork, lower template ID and earlier site times.
+The winning row retains its own SNR, `tail`, `subnetwork_rank` and
+`subnetwork_far_per_day`. A double has empty Virgo fields (`None` in
+Python) and uses `h1_l1_lag_ms`. The corrected rate is `far_per_day`.
+
+In combined mode, `slides.csv` labels the pre-merge shift counts with
+`subnetwork`. The summary records `slide_seconds` and `subnetworks` by
+HL and HLV. Detailed coincidence arrays use the keys and filename stems
+`HL_raw`, `HL_veto`, `HLV_raw` and `HLV_veto`. The foreground CSVs and
+the Python lists contain the merged winners.
+
+### Replay GW170814 with Virgo
+
+Save the 4,096 s GWOSC files for
+[H1](https://gwosc.org/eventapi/json/GWTC-1-confident/GW170814/v3/H-H1_GWOSC_4KHZ_R1-1186739814-4096.hdf5),
+[L1](https://gwosc.org/eventapi/json/GWTC-1-confident/GW170814/v3/L-L1_GWOSC_4KHZ_R1-1186739814-4096.hdf5)
+and [V1](https://gwosc.org/eventapi/json/GWTC-1-confident/GW170814/v3/V-V1_GWOSC_4KHZ_R1-1186739814-4096.hdf5)
+as `H1.hdf5`, `L1.hdf5` and `V1.hdf5` in the source root. Install the
+`waveforms` extra for the 1,000-template bank. This targeted replay keeps
+the event in the foreground and excludes 80 s from the background.
+
+```bash
+gw-mf-engine search --h1 H1.hdf5 --l1 L1.hdf5 --v1 V1.hdf5 \
+  --bank measurements/phase2/bank.csv --start 1186740062 --duration 3600 \
+  --exclude-background 1186741822 1186741902 \
+  --backend cpu --precision fp64 --out gw170814-run
+head -n 2 gw170814-run/candidates.csv
+```
+
+Template 13 ranked first among seven post-veto coincidences. The network
+SNR was **16.8277** (H1 9.3051, L1 13.4216, V1 4.0556). Virgo was just
+above the per-site threshold of 4. No background coincidence reached this
+rank in 1,276,240 s of time slides. The reported FAR of **0.06770/day**
+is the resolution floor for this search. CPU and Radeon RX 9060 XT
+FP64 runs agreed on all 2,458,625 peak IDs, veto decisions and all
+14 foreground FARs across the raw and post-veto branches.
 
 ## Supply a bank
 
-Row numbers are zero-based template IDs. Rows can contain different waveforms
-and the bank can have any positive number of rows that fits available memory.
-Filtering uses tiles of at most 1,024 templates. Strain, input templates and
-returned records must fit in host memory.
+Row numbers are zero-based template IDs. Pass the file path directly to
+`search` or `--bank` to stream the bank. The separate `load_bank` helper
+returns the entire matrix and is intended for smaller banks.
 
 | Input | Required content |
 | --- | --- |
@@ -154,6 +241,83 @@ for exact replay. Convert other waveform models or bank formats into the
 spectral matrix first. Each row needs eight nonempty power bands and a
 waveform short enough for the 32 s frame and its boundary guards.
 
+### Stream a large bank
+
+For a distributed search, see [bank sharding on Slurm](hpc.md). The
+source build supports `search --shard k/N` and one `merge-shards` step
+for the entire bank, including the time-slide background.
+
+```bash
+gw-mf-engine search --h1 H1.h5 --l1 L1.h5 --bank bank.hdf \
+  --bank-chunk-size 256 --backend hip --precision hybrid --out run-large
+```
+
+Use `bank_chunk_size=256` in Python. The cap accepts 1–1,024 rows
+(default 1,024) on CPU, HIP and CUDA. Smaller blocks reduce memory per
+detector. The same command accepts `.npy` files. Each input block is
+mapped or synthesized once and shared across detectors. GPU searches
+reuse FFT plans and copy the next bank block into a second device buffer
+while filtering the current one.
+
+Output order follows fixed groups of 1,024 templates, regardless of
+the scan cap. Each detector's `normalized_bank_sha256` covers its complete
+normalized bank in row order. The legacy `normalized_tile_sha256` list
+is empty for multi-group banks. Coincidences from all groups compete
+in the same time slide before clustering and FAR calculation. For larger banks, peaks
+are read-only memory maps backed by temporary files. Keep enough **disk**
+space for all peaks and unclustered matches. Temporary storage defaults
+to the working directory unless `TMPDIR` selects another location.
+Use a disk-backed directory. Peak files are released with the last array
+reference. Saving `--details` or `--pycbc-hdf` requires additional space.
+
+The working memory bound assumes a fixed observation length, detector
+count and block size. Longer stretches need more strain, peak and slide
+storage. Split the observation before a site exceeds 2,147,483,647 peaks.
+The GPU scan timer includes overlapped copies. Bank preparation and
+detector work overlap, so use wall time for throughput.
+
+### PyCBC HDF5 interchange
+
+Use this source build with the `waveforms` extra for PyCBC parameter banks.
+The engine reads and writes HDF5 directly with h5py. PyCBC is optional.
+
+```bash
+gw-mf-engine search --h1 H1.h5 --l1 L1.h5 --bank bank.hdf \
+  --backend cpu --pycbc-hdf --out run-pycbc
+```
+
+The reader recognizes `.hdf`, `.h5` and `.hdf5` files with root-level
+`mass1`, `mass2`, `spin1z` and `spin2z` columns. Keep the original bank
+to join fields such as `template_hash` by zero-based row ID. The engine
+regenerates aligned-spin IMRPhenomD spectra on the fixed grid above.
+It warns about a different `approximant` or an `f_lower` above 30 Hz.
+For other models or cutoffs, supply precomputed spectra.
+
+`--pycbc-hdf` or `result.write("run-pycbc", pycbc_hdf=True)` adds two kinds of files.
+
+- `H1-triggers.hdf`, `L1-triggers.hdf` and one file per additional site
+  contain all peaks under the detector code. Each group has GPS
+  `end_time`, `snr`, `template_id`, raw `chisq` and `chisq_dof` (8 bins).
+  Recover reduced χ² as `chisq / (2 * chisq_dof - 2)`.
+- `coincidences.hdf` contains the post-veto zero-lag `foreground` with
+  `template_id`, engine rank `stat`, `network_snr`, `far_per_day` and
+  `ifar` in Julian years (`1 / (365.25 * far_per_day)`). Each site's
+  `trigger_id` indexes its sorted trigger file. Missing Virgo IDs and
+  times are −1 for HL doubles. The FAR comes from the engine's slides.
+
+With PyCBC installed, read these fields directly. The export covers the
+listed quantities and excludes unmeasured fields such as coalescence phase.
+
+```python
+from pycbc.io.hdf import ForegroundTriggers
+
+fg = ForegroundTriggers(
+    "run-pycbc/coincidences.hdf", "bank.hdf",
+    sngl_files=["run-pycbc/H1-triggers.hdf", "run-pycbc/L1-triggers.hdf"],
+)
+print(fg.template_id, fg.get_coincfile_array("ifar"))
+```
+
 ## Use Python
 
 ```python
@@ -166,7 +330,7 @@ print(result.candidates[:1])
 result.write("run-02", details=True)
 ```
 
-Both interfaces require a new output directory. They write the following files.
+Both interfaces require a new output directory. The default strict search writes the following files.
 
 | File | Meaning |
 | --- | --- |
@@ -192,6 +356,7 @@ using `lag_ms` for a pair or names such as `h1_v1_lag_ms` for larger networks.
 
 ## Replay GW190412
 
+From a source checkout or extracted sdist, use the `waveforms` extra.
 The bundled download helper needs `curl` and verifies the four GWOSC files
 against their published project checksums. This search uses the complete
 hour, the frozen 1,000 rows and the v2 background exclusion.
@@ -203,10 +368,10 @@ gw-mf-engine search \
   --l1 phase5_5/L1-early.h5 phase5_5/L1-late.h5 \
   --bank measurements/phase2/bank.csv --start 1239079391 --duration 3600 \
   --exclude-background 1239082223 1239082303 \
-  --backend hip --precision hybrid --details --out gw190412-run
+  --backend cpu --precision fp64 --details --out gw190412-run
 ```
 
-For CUDA use `--backend cuda`. For CPU use `--backend cpu --precision fp64`.
+For a GPU build use `--backend hip` or `--backend cuda` and optionally `--precision hybrid`.
 The leading post-veto coincidence
 has template 658, network SNR 18.1447 and FAR 0.06437576 per day. The raw
 and reweighted scores differ. Changing the span changes both PSD and FAR.
@@ -262,6 +427,19 @@ Use the [full suite](#test-the-installation) to exercise both precisions.
 
 ## Test the installation
 
+Run the tests from the matching source tree with the `waveforms` and `test`
+extras installed. The regression command uses the files from the GW190412 replay.
+
+**To reproduce v2, use Python 3.12 with the versions in `environment.lock`.**
+The 2.1.0 CPU wheels passed all 35 tests on Python 3.12 and 3.13. Python
+3.11 passed the 31 offline tests. With NumPy 2.4.6 and SciPy 1.17.1, its
+four full-hour tests failed the preprocessing hash check. In both FP64 and
+hybrid mode, 205 L1 SNR values and four raw coincidence scores on GW190412
+exceeded the pointwise tolerances. Peak IDs, veto decisions and all 1,773
+foreground FARs across the two hours still matched in each mode.
+With the GW190412 input arrays prepared under Python 3.12, the 3.11
+native filter and coincidence analysis passed all checks in both modes.
+
 ```bash
 python -m pytest -q -m 'not gpu and not regression'
 GW_MF_DATA=. python -m pytest -q -m 'regression and not gpu' -k 190412
@@ -281,5 +459,6 @@ Set `GW_MF_GPU=hip` or `GW_MF_GPU=cuda` to require a specific vendor.
 If the original v2 binary outputs are available, also set `GW_MF_V2_RESULTS`
 to the directory containing `150914-1-v2` and `190412-1-v2`. This adds
 pointwise numerical checks to the public fingerprints. All tests run
-offline. See [profiling and validation](performance.md) for the measured
-scope and [contribution guidelines](../CONTRIBUTING.md) for development.
+offline. See [profiling and validation](https://github.com/danielcadev/gw-matched-filter-engine/blob/main/docs/performance.md)
+for the measured scope and [contribution guidelines](https://github.com/danielcadev/gw-matched-filter-engine/blob/main/CONTRIBUTING.md)
+for development.

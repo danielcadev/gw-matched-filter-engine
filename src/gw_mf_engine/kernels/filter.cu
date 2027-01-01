@@ -129,29 +129,43 @@ struct Slot {
     ~Slot() { stream.drain(); }
 };
 
+struct Bank {
+    C *h = nullptr;
+    F32 *h32 = nullptr;
+    int *cuts = nullptr;
+    double *weights = nullptr;
+
+    void allocate(gpu::Memory &mem, const Input &a, bool initial) {
+        mem.allocate(h, a.rows * STRIDE, initial ? a.wave : nullptr);
+        mem.allocate(cuts, a.rows * 8, initial ? a.cuts : nullptr);
+        mem.allocate(weights, a.rows * 8, initial ? a.weights : nullptr);
+        if (a.hybrid) mem.allocate(h32, a.rows * STRIDE);
+    }
+
+    void cast(int rows, gpu::Stream stream) {
+        if (h32) {
+            cast_bank<<<(rows * STRIDE + 255) / 256, 256, 0, stream>>>(h, h32, rows);
+            gpu::check_launch();
+        }
+    }
+};
+
 struct Search {
     gpu::Memory mem;
-    C *h, *roots;
-    F32 *h32;
-    int *cuts;
-    double *weights;
+    Bank bank;
+    C *roots;
     int rows;
     bool hybrid;
     Slot slots[2];
 
     explicit Search(const Input &a) : rows(a.rows), hybrid(a.hybrid) {
-        mem.allocate(h, rows * STRIDE, a.wave);
+        bank.allocate(mem, a, true);
         mem.allocate(roots, N, a.roots);
-        mem.allocate(cuts, rows * 8, a.cuts);
-        mem.allocate(weights, rows * 8, a.weights);
         for (auto &slot : slots)
             slot.init(mem, rows, hybrid);
         if (hybrid) {
-            mem.allocate(h32, rows * STRIDE);
-            auto s = slots[0].stream.handle;
-            cast_bank<<<(rows * STRIDE + 255) / 256, 256, 0, s>>>(h, h32, rows);
-            gpu::check_launch();
-            gpu::wait(s);
+            bank.cast(rows, slots[0].stream.handle);
+            gpu::wait(slots[0].stream.handle);
         }
     }
 
@@ -161,7 +175,7 @@ struct Search {
         gpu::clear(u.countsD, count * sizeof(int), s);
         for (int j = 0; j < count; j += db) {
             int n = std::min(db, count - j);
-            dense_product<<<dim3(N / 256, db), 256, 0, s>>>(h, u.x, u.overflow + j, u.qd, n);
+            dense_product<<<dim3(N / 256, db), 256, 0, s>>>(bank.h, u.x, u.overflow + j, u.qd, n);
             u.fft64.run(u.qd, u.zd);
             if (!u.live) continue;
             local_maxima<<<dim3(N / 256, n), 256, 0, s>>>(u.zd, u.candidates, u.countsD + j,
@@ -179,8 +193,8 @@ struct Search {
 
     template <class Row> void refine(Slot &u, Row *items, int *n, Peak *values) {
         int blocks = std::min(32768, rows * capacity * 8);
-        band_sums<<<blocks, 32, 0, u.stream.handle>>>(items, n, h, u.x, roots, cuts, u.sums);
-        statistics<<<blocks / 8, 32, 0, u.stream.handle>>>(items, n, u.sums, weights, values, u.out,
+        band_sums<<<blocks, 32, 0, u.stream.handle>>>(items, n, bank.h, u.x, roots, bank.cuts, u.sums);
+        statistics<<<blocks / 8, 32, 0, u.stream.handle>>>(items, n, u.sums, bank.weights, values, u.out,
                                                     u.base, &u.st->status);
     }
 
@@ -195,7 +209,7 @@ struct Search {
             dense(u, rows);
         } else {
             dim3 grid(N / 256, rows);
-            product32<<<grid, 256, 0, s>>>(h32, u.x, u.q);
+            product32<<<grid, 256, 0, s>>>(bank.h32, u.x, u.q);
             u.fft32.run(u.q, u.z);
             if (live) {
                 gpu::clear(u.cnt, rows * sizeof(int), s);
@@ -228,10 +242,98 @@ struct Search {
             result.hits.insert(result.hits.end(), u.hits, u.hits + n);
         }
     }
+
+    void warmup(const Input &a, Output &result) {
+        if (!hybrid) return;
+        auto start = Clock::now();
+        for (int i = 0; i < 2; ++i)
+            submit(slots[i], a.strain + (i % a.frames) * M, 0, false);
+        for (auto &slot : slots) finish(slot, result);
+        result.warm = elapsed(start);
+    }
+
+    template <class Prefetch>
+    void scan(const Input &a, Output &result, Prefetch prefetch) {
+        auto start = Clock::now();
+        for (int i = 0; i < a.frames + 2; ++i) {
+            Slot &slot = slots[i % 2];
+            if (i >= 2) finish(slot, result);
+            if (i < a.frames) submit(slot, a.strain + size_t(i) * M, a.base[i], a.live[i]);
+            if (i == 0) prefetch();
+        }
+        result.scan = elapsed(start);
+    }
+};
+
+// One pair of bank buffers per detector. Both frame slots read the active
+// bank. A third nonblocking stream fills the spare bank during those FFTs.
+struct Pipeline final : BankStream {
+    std::unique_ptr<Search> state;
+    gpu::StreamOwner transfer;
+    Bank spare, staging;
+    int limit = 0;
+
+    ~Pipeline() override { transfer.drain(); }
+
+    Output step(const Input &a) override {
+        Output result;
+        auto start = Clock::now();
+        gpu::select_device();
+        if (!state) {
+            if (!a.rows) throw std::invalid_argument("Empty first bank block");
+            state = std::make_unique<Search>(a);
+            limit = a.rows;
+            auto &mem = state->mem;
+            spare = {};
+            spare.allocate(mem, a, false);
+            mem.pin(staging.h, limit * STRIDE);
+            mem.pin(staging.cuts, limit * 8);
+            mem.pin(staging.weights, limit * 8);
+            result.plan = elapsed(start);
+            state->warmup(a, result);
+            return result;
+        }
+        if (a.rows > limit || a.hybrid != state->hybrid)
+            throw std::invalid_argument("Incompatible bank stream block");
+        const size_t waves = size_t(a.rows) * STRIDE * sizeof(C);
+        const size_t cuts = size_t(a.rows) * 8 * sizeof(int);
+        const size_t weights = size_t(a.rows) * 8 * sizeof(double);
+        if (a.rows) {
+            std::memcpy(staging.h, a.wave, waves);
+            std::memcpy(staging.cuts, a.cuts, cuts);
+            std::memcpy(staging.weights, a.weights, weights);
+        }
+        result.plan = elapsed(start);
+        state->scan(a, result, [&] {
+            if (!a.rows) return;
+            auto s = transfer.handle;
+            gpu::upload(spare.h, staging.h, waves, s);
+            gpu::upload(spare.cuts, staging.cuts, cuts, s);
+            gpu::upload(spare.weights, staging.weights, weights, s);
+            spare.cast(a.rows, s);
+        });
+        // Both frame streams have drained. The upload must finish before
+        // swapping device buffers or reusing the pinned host staging area.
+        if (a.rows) {
+            start = Clock::now();
+            gpu::wait(transfer.handle);
+            result.plan += elapsed(start);
+            std::swap(state->bank, spare);
+            state->rows = a.rows;
+        } else {
+            state.reset();
+        }
+        return result;
+    }
 };
 } // namespace
 
 bool gpu_available() { return gpu::available(); }
+
+std::unique_ptr<BankStream> make_bank_stream() {
+    gpu::select_device();
+    return std::make_unique<Pipeline>();
+}
 
 Output run_filter(const Input &a) {
     Output result;
@@ -239,20 +341,7 @@ Output run_filter(const Input &a) {
     gpu::select_device();
     Search search(a);
     result.plan = elapsed(start);
-    start = Clock::now();
-    if (a.hybrid) {
-        for (int i = 0; i < 2; ++i)
-            search.submit(search.slots[i], a.strain + (i % a.frames) * M, 0, false);
-        for (auto &slot : search.slots)
-            search.finish(slot, result);
-    }
-    result.warm = elapsed(start);
-    start = Clock::now();
-    for (int i = 0; i < a.frames + 2; ++i) {
-        Slot &slot = search.slots[i % 2];
-        if (i >= 2) search.finish(slot, result);
-        if (i < a.frames) search.submit(slot, a.strain + size_t(i) * M, a.base[i], a.live[i]);
-    }
-    result.scan = elapsed(start);
+    search.warmup(a, result);
+    search.scan(a, result, [] {});
     return result;
 }

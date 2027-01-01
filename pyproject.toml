@@ -4,7 +4,7 @@ build-backend = "scikit_build_core.build"
 
 [project]
 name = "gw-mf-engine"
-version = "2.1.0.dev0"
+version = "2.2.0"
 description = "Multi-detector matched filtering for GWOSC strain with FFTW, AMD HIP or NVIDIA CUDA"
 readme = "docs/quickstart.md"
 requires-python = ">=3.11"
@@ -33,7 +33,7 @@ sdist.include = ["src/gw_mf_engine/**", "tests/**", "docs/**", "CMakeLists.txt",
                  "measurements/phase6_v2/checks.json", "fetch.py", "phase5_5/data.json",
                  "benchmark_gpu.py", "data/hour.json"]
 sdist.exclude = ["/*.py", "/*.sh", "/*.cpp", "/phase*/", "/paper/", "/o4a_sweep/", "/measurements/",
-                 "/PLAN*", "/PROTOCOL*", "/REPRODUCE.md", "/README.md", "/*.txt", "/*.sha256"]
+                 "/dist/", "/PLAN*", "/PROTOCOL*", "/REPRODUCE.md", "/README.md", "/*.txt", "/*.sha256"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

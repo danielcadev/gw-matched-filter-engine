@@ -1,4 +1,4 @@
-"""Site geometry and all-detector coincidences on the 1,024 Hz grid."""
+"""Site geometry, coincidences and subnetwork ranking on the 1,024 Hz grid."""
 
 import math
 import re
@@ -22,6 +22,7 @@ VERTICES = {
 }
 C = 299_792_458
 V2_SITES = ("H1", "L1")
+SUBNETWORKS = {"HL": V2_SITES, "HLV": (*V2_SITES, "V1")}
 
 
 def geometry(sites, positions=None):
@@ -74,31 +75,87 @@ def overlap(noise, shift, n):
     return int(valid.sum())
 
 
-def _cluster(records, score):
-    """Greedy 256-tick clustering per shift. Ties favor template, then site times."""
-    ticks = records["ticks"]
-    order = np.lexsort((*ticks.T[::-1], records["k"], -score, records["shift"]))
+def _keep_separated(ordered):
+    """Keep the best remaining reference time within 256 ticks on each slide."""
     kept = []
     previous = None
-    for i, shift, tick in zip(order, records["shift"][order], ticks[order, 0]):
+    for i, shift, tick in ordered:
         if shift != previous:
             cells = {}
             previous = shift
         t = int(tick)
         cell = t // 256
-        if any(abs(t - cells.get(j, -1024)) <= 256 for j in (cell - 1, cell, cell + 1)):
+        if any(j in cells and abs(t - cells[j]) <= 256 for j in (cell - 1, cell, cell + 1)):
             continue
         cells[cell] = t
         kept.append(i)
+    return kept
+
+
+def _cluster(records, score):
+    """Greedy clustering per shift. Ties favor template, then site times."""
+    ticks = records["ticks"]
+    order = np.lexsort((*ticks.T[::-1], records["k"], -score, records["shift"]))
+    kept = _keep_separated(zip(order, records["shift"][order], ticks[order, 0]))
     result = records[kept]
     result["rank"] = score[kept]
     return result
 
 
-def coincidences(peaks, size, live, noise, windows):
-    """Match one peak per site before clustering the raw and veto branches."""
-    n = len(peaks)
-    dtype = np.dtype(
+def combine(rows, exposure):
+    """Merge independently calibrated HL and HLV foregrounds of one branch.
+
+    Both searches use the same live time. Allow each half the false-alarm
+    budget and compare at the coarser background resolution. Equal rates
+    favor a triple, then the original ordering within the winning network.
+    """
+    seconds = min(exposure[key] for key in SUBNETWORKS)
+    if seconds <= 0:
+        raise ValueError("Both subnetworks need positive time-slide exposure")
+    floor = 86400.0 / seconds
+    merged = []
+    for name in SUBNETWORKS:
+        for event in rows[name]:
+            local = event["far_per_day"]
+            far = 2 * max(local, floor)
+            row = dict(
+                event,
+                subnetwork=name,
+                subnetwork_rank=event["rank"],
+                subnetwork_far_per_day=local,
+                far_per_day=far,
+                rank=1 / far,
+            )
+            if name == "HL":
+                row["h1_l1_lag_ms"] = row.pop("lag_ms")
+                for field in (
+                    "h1_v1_lag_ms",
+                    "l1_v1_lag_ms",
+                    "v1_gps",
+                    "v1_snr",
+                    "v1_chi2r",
+                    "v1_reweighted",
+                ):
+                    row[field] = None
+            merged.append(row)
+
+    merged.sort(
+        key=lambda r: (
+            r["far_per_day"],
+            r["subnetwork"] != "HLV",
+            -r["subnetwork_rank"],
+            r["template"],
+            r["h1_gps"],
+            r["l1_gps"],
+            r["v1_gps"],
+        )
+    )
+    kept = _keep_separated((i, 0, round(r["h1_gps"] * RATE)) for i, r in enumerate(merged))
+    return [merged[i] for i in kept]
+
+
+def pair_dtype(n):
+    return np.dtype(
         [
             ("shift", "i4"),
             ("k", "i4"),
@@ -107,8 +164,16 @@ def coincidences(peaks, size, live, noise, windows):
             ("indices", "i4", n),
         ]
     )
+
+
+def coincidences(peaks, size, live, noise, windows, *, cluster=True):
+    """Match one peak per site before clustering the raw and veto branches."""
+    n = len(peaks)
+    dtype = pair_dtype(n)
     if n == 2:
-        raw, veto = _cpu.coincidences(*peaks.values(), size, live, noise, int(windows[0, 1]))
+        raw, veto = _cpu.coincidences(
+            *peaks.values(), size, live, noise, int(windows[0, 1]), cluster
+        )
         if tuple(peaks) == V2_SITES:
             return raw, veto
         # The native pair has two adjacent tick fields and two adjacent index fields.
@@ -129,4 +194,9 @@ def coincidences(peaks, size, live, noise, windows):
         raw = np.hypot(raw, hits["snr"])
         weighted = np.hypot(weighted, hits["rw"])
         passed &= hits["chi"] <= 3
-    return _cluster(records, raw), _cluster(records[passed], weighted[passed])
+    if cluster:
+        return _cluster(records, raw), _cluster(records[passed], weighted[passed])
+    records["rank"] = raw
+    veto = records[passed]
+    veto["rank"] = weighted[passed]
+    return records, veto
